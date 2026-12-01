@@ -137,6 +137,7 @@ export function completeInitiative(path, summary, { force = false } = {}) {
       }
     }
     m.stage = "done";
+    m.nextAction = "None (completed)";
     m.completion = {
       completedAt: now(),
       summary: text,

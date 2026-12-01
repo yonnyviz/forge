@@ -98,6 +98,7 @@ test("an epic can't be completed while children are open, unless forced", () => 
     run("complete", "child done", "--in", "c");
     run("complete", "all done", "--in", "e");
     assert.equal(meta("e").stage, "done");
+    assert.equal(meta("e").nextAction, "None (completed)");
     assert.match(run("new", "Late", "--parent", "e", "--name", "late"), /in epic e/);
   } finally {
     rmSync(root, { recursive: true, force: true });
