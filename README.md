@@ -1,11 +1,12 @@
 # 🔨 Forge Extension
 
-Manage initiatives inside Pi with a single structured metadata file and an auto-loaded agent guide.
+Manage initiatives with a single structured metadata file and an auto-loaded agent guide. Works with any coding agent: **Claude Code, Codex, Pi** and anything that reads `AGENTS.md`.
 
 ## 📑 Contents
 
 - [Quick Start](#-quick-start)
-- [`/forge` Command](#-forge-command)
+- [Use with any harness](#-use-with-any-harness)
+- [`/forge` Command (Pi)](#-forge-command)
 - [Installation](#-installation)
 - [How It Works](#-how-it-works)
 - [Configuration](#-configuration)
@@ -28,6 +29,55 @@ Manage initiatives inside Pi with a single structured metadata file and an auto-
 # 3. Run Forge
 /forge
 ```
+
+---
+
+## 🔌 Use with any harness
+
+Forge state is plain files, so any agent can use it. The core is a CLI plus generated files; Pi additionally gets a `/forge` command.
+
+```bash
+git clone https://github.com/yonnyviz/forge && cd forge && npm link   # provides `forge`
+forge new "Build a landing page"        # creates the initiative
+cd ~/Documents/initiatives/build-a-landing-page
+claude        # or: codex   /   pi
+```
+
+Every initiative contains the files each harness reads:
+
+| File | Read by |
+|---|---|
+| `AGENTS.md` | Codex, Pi, Cursor, Copilot and other `AGENTS.md` harnesses |
+| `CLAUDE.md` (`@AGENTS.md`) | Claude Code |
+| `.claude/skills/forge/SKILL.md` | Claude Code skill (checkpoint protocol) |
+| `.agents/skills/forge/SKILL.md` | Codex skill |
+
+### Epics and initiatives
+
+An **epic** groups smaller initiatives (one level: epic → initiatives). Folders stay flat; the link is the child's `parent` field, and an epic's children are derived, never stored.
+
+```bash
+forge new "Launch website" --epic                 # create an epic
+forge new "Landing page" --parent launch-website  # create a child
+forge epic <initiative> <epic> | --none           # move / detach
+forge list --tree                                 # epics with their children
+forge show --in launch-website                    # board of children
+```
+
+A child's `AGENTS.md` includes its epic's outcome, constraints, recent decisions and sibling initiatives, so an agent working on one piece keeps the big picture. The epic's `AGENTS.md` shows the children's stages and updates whenever one changes. `forge complete` on an epic requires all children done (or `--force`).
+
+### Global access (any folder, any session)
+
+```bash
+forge install            # dry run: shows what it would write
+forge install --apply    # global skill + marked note for Claude, Codex, Pi
+forge use my-initiative  # set the active initiative from anywhere
+forge show               # load its state
+forge log "..."  ·  forge decide "..." --why "..."  ·  forge next "..."  ·  forge stage building
+forge ac add|done  ·  forge block / unblock  ·  forge remember "..."  ·  forge complete "summary"
+```
+
+Which initiative a command targets: `--in <name>` > `$FORGE_ACTIVE` > the initiative containing the cwd > the one set by `forge use`. Note that `forge use` is stored globally, so two sessions share it; use `--in` or `$FORGE_ACTIVE` to pin one per session.
 
 ---
 
@@ -120,11 +170,12 @@ FORGE_INITIATIVES_DIR="$HOME/initiatives" pi     # inline
 
 | Path | Purpose |
 |---|---|
-| `.forge/metadata.json` | **All initiative data**: outcome, stage, next action, definition of done, progress, decisions, blockers, questions, outputs, memory |
-| `AGENTS.md` | Pi context file: workspace map, working protocol and current state (generated from the metadata) |
+| `.forge/metadata.json` | **All initiative data**: outcome, stage, next action, acceptance criteria, progress, decisions, blockers, questions, outputs, memory |
+| `AGENTS.md` | Agent context file: workspace map, working protocol and current state (generated from the metadata) |
+| `CLAUDE.md`, `.claude/skills/`, `.agents/skills/` | Claude Code / Codex integration (generated) |
 | `outputs/` | Deliverables and artifacts |
 
-`AGENTS.md` is loaded automatically by Pi from the current directory, so any agent launched inside an initiative gets the protocol without running `/forge`.
+`AGENTS.md` is loaded automatically by the harness from the current directory, so any agent launched inside an initiative gets the protocol without running a command.
 
 ---
 
@@ -132,9 +183,10 @@ FORGE_INITIATIVES_DIR="$HOME/initiatives" pi     # inline
 
 | Field | Values / Type |
 |---|---|
+| `type`, `parent` | `epic` or `initiative` (default); `parent` = the epic's name (initiatives only) |
 | `stage` | `planning` \| `building` \| `blocked` \| `review` \| `paused` \| `done` |
 | `nextAction` | Immediate next step |
-| `definitionOfDone[]` | Completion criteria with `completed` flag |
+| `acceptanceCriteria[]` | Completion criteria with `completed` flag |
 | `progress[]`, `decisions[]`, `blockers[]`, `questions[]` | Work log |
 | `outputs[]`, `memory[]`, `sessions[]` | Deliverables, context to remember, session index |
 
@@ -161,9 +213,11 @@ npm test
 forge/
 ├── src/
 │   ├── forge-simplified.ts   # Pi extension entry point (/forge)
-│   ├── metadata-store.ts/.js # Create, load, save, validate metadata
+│   ├── core.js               # Harness-agnostic create/sync/list
+│   ├── metadata-store.js # Create, load, save, validate metadata
 │   ├── agents-template.js    # AGENTS.md generator
 │   └── types.ts              # Metadata schema
+├── bin/forge.js              # CLI
 ├── skills/forge/SKILL.md     # Agent skill: checkpoint protocol
 ├── test/metadata-store.test.js
 └── package.json              # Extension manifest

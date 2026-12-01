@@ -8,23 +8,26 @@ import { join, dirname } from "node:path";
 /**
  * Create a new metadata object with default values
  */
-export function createMetadata(name, displayName, outcome) {
+export function createMetadata(name, displayName, outcome, { type = "initiative", parent } = {}) {
   if (!isValidKebabCase(name)) {
     throw new Error(`Invalid initiative name: '${name}'. Must be kebab-case.`);
   }
+  if (type === "epic" && parent) throw new Error("An epic cannot belong to another epic");
 
   const now = new Date().toISOString();
 
   return {
     name,
     displayName,
+    type,
+    ...(parent ? { parent } : {}),
     outcome: outcome || displayName,
     constraints: [],
     stage: "planning",
-    nextAction: "Define the outcome and definition of done",
+    nextAction: "Define the outcome and acceptance criteria",
     created: now,
     updated: now,
-    definitionOfDone: [],
+    acceptanceCriteria: [],
     progress: [
       {
         timestamp: now,
@@ -51,6 +54,12 @@ export function loadMetadata(path) {
   try {
     const content = readFileSync(path, "utf8");
     const data = JSON.parse(content);
+
+    // Migrate files written before the rename: definitionOfDone -> acceptanceCriteria
+    if ("definitionOfDone" in data && !("acceptanceCriteria" in data)) {
+      data.acceptanceCriteria = data.definitionOfDone;
+      delete data.definitionOfDone;
+    }
 
     // Validate after loading
     const errors = validateMetadata(data);
@@ -151,10 +160,25 @@ export function validateMetadata(metadata) {
     });
   }
 
+  // Hierarchy
+  if (metadata.type !== undefined && !["epic", "initiative"].includes(metadata.type)) {
+    errors.push({ field: "type", message: "Must be 'epic' or 'initiative'" });
+  }
+  if (metadata.parent !== undefined) {
+    if (!isValidKebabCase(String(metadata.parent))) {
+      errors.push({ field: "parent", message: "Must be a kebab-case initiative name" });
+    } else if (metadata.parent === metadata.name) {
+      errors.push({ field: "parent", message: "An initiative cannot be its own parent" });
+    }
+    if (metadata.type === "epic") {
+      errors.push({ field: "parent", message: "An epic cannot have a parent" });
+    }
+  }
+
   // Required arrays
   const requiredArrays = [
     "constraints",
-    "definitionOfDone",
+    "acceptanceCriteria",
     "progress",
     "decisions",
     "blockers",
@@ -188,18 +212,18 @@ export function validateMetadata(metadata) {
     });
   }
 
-  // Validate definition of done items
-  if (Array.isArray(metadata.definitionOfDone)) {
-    metadata.definitionOfDone.forEach((item, index) => {
+  // Validate acceptance criteria items
+  if (Array.isArray(metadata.acceptanceCriteria)) {
+    metadata.acceptanceCriteria.forEach((item, index) => {
       if (!item.criterion || typeof item.criterion !== "string") {
         errors.push({
-          field: `definitionOfDone[${index}].criterion`,
+          field: `acceptanceCriteria[${index}].criterion`,
           message: "Required string field missing",
         });
       }
       if (typeof item.completed !== "boolean") {
         errors.push({
-          field: `definitionOfDone[${index}].completed`,
+          field: `acceptanceCriteria[${index}].completed`,
           message: "Must be a boolean",
         });
       }

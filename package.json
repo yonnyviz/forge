@@ -3,6 +3,9 @@
   "version": "0.2.0",
   "description": "Initiative and work session management extension for Pi",
   "type": "module",
+  "bin": {
+    "forge": "./bin/forge.js"
+  },
   "scripts": {
     "test": "node --test test/*.test.js"
   },

@@ -38,9 +38,9 @@ test("createMetadata - creates valid metadata object", () => {
   assert.strictEqual(metadata.displayName, "Test Initiative");
   assert.strictEqual(metadata.outcome, "Build something great");
   assert.strictEqual(metadata.stage, "planning");
-  assert.strictEqual(metadata.nextAction, "Define the outcome and definition of done");
+  assert.strictEqual(metadata.nextAction, "Define the outcome and acceptance criteria");
   assert.ok(Array.isArray(metadata.constraints));
-  assert.ok(Array.isArray(metadata.definitionOfDone));
+  assert.ok(Array.isArray(metadata.acceptanceCriteria));
   assert.ok(Array.isArray(metadata.progress));
   assert.strictEqual(metadata.progress.length, 1);
   assert.strictEqual(metadata.progress[0].entry, "Initiative created");
@@ -109,7 +109,7 @@ test("validateMetadata - detects missing required fields", () => {
     created: new Date().toISOString(),
     updated: new Date().toISOString(),
     constraints: [],
-    definitionOfDone: [],
+    acceptanceCriteria: [],
     progress: [],
     decisions: [],
     blockers: [],
@@ -151,7 +151,7 @@ test("validateMetadata - detects missing arrays", () => {
     created: new Date().toISOString(),
     updated: new Date().toISOString(),
     constraints: [],
-    definitionOfDone: [],
+    acceptanceCriteria: [],
     progress: null, // should be array
     decisions: [],
     blockers: [],
@@ -165,9 +165,9 @@ test("validateMetadata - detects missing arrays", () => {
   assert.ok(errors.some((e) => e.field === "progress"));
 });
 
-test("validateMetadata - detects invalid DoD items", () => {
+test("validateMetadata - detects invalid AC items", () => {
   const metadata = createMetadata("test", "Test");
-  metadata.definitionOfDone = [
+  metadata.acceptanceCriteria = [
     { criterion: "Valid item", completed: true },
     { criterion: "", completed: true }, // invalid: empty criterion
     { criterion: "Another", completed: "yes" }, // invalid: not boolean
@@ -298,7 +298,7 @@ test("metadata - supports all required fields", () => {
   metadata.scope = "Build and test authentication system";
   metadata.constraints.push("Must use existing Redis instance");
   
-  metadata.definitionOfDone.push({
+  metadata.acceptanceCriteria.push({
     criterion: "User registration working",
     completed: true,
     completedAt: new Date().toISOString(),

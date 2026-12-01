@@ -5,22 +5,23 @@
 
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { existsSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Metadata } from "./types.js";
 import {
-  createMetadata,
   loadMetadata,
-  saveMetadata,
   isValidKebabCase,
   toKebabCase,
   suggestInitiativeName,
 } from "./metadata-store.js";
-import { generateAgentsMd } from "./agents-template.js";
+import {
+  createInitiative,
+  initiativesDir,
+  listInitiatives as listInitiativeEntries,
+  metadataPath,
+} from "./core.js";
 
-const INITIATIVES_DIR = resolve(
-  process.env.FORGE_INITIATIVES_DIR || "~/Documents/initiatives"
-).replace(/^~/, process.env.HOME || "");
+const INITIATIVES_DIR = initiativesDir();
 
 function ensureInitiativesDir() {
   if (!existsSync(INITIATIVES_DIR)) {
@@ -77,7 +78,7 @@ async function mainMenu(ctx: ExtensionCommandContext, pi: ExtensionAPI) {
 
   const options = [
     "➕ Create new initiative",
-    ...initiatives.map((init) => `📂 ${init.displayName} · ${init.stage} · ${init.name}`),
+    ...initiatives.map((init) => `📂 ${init.type === "epic" ? "🧭 " : ""}${init.displayName} · ${init.stage} · ${init.name}${init.parent ? ` (in ${init.parent})` : ""}`),
   ];
 
   const choice = await ctx.ui.select("🔨 Forge Initiatives", options);
@@ -143,20 +144,8 @@ async function createInitiativeFlow(
     return;
   }
 
-  // Create metadata
-  const metadata = createMetadata(initName, description, description);
-
-  // Create directory structure
-  mkdirSync(join(initPath, ".forge"), { recursive: true });
-  mkdirSync(join(initPath, "outputs"), { recursive: true });
-
-  // Save metadata.json
-  const metadataPath = join(initPath, ".forge", "metadata.json");
-  saveMetadata(metadataPath, metadata);
-
-  // Generate AGENTS.md
-  const agentsMd = generateAgentsMd(metadata);
-  writeFileSync(join(initPath, "AGENTS.md"), agentsMd, "utf8");
+  // Create metadata, AGENTS.md, CLAUDE.md and skills (shared with the CLI)
+  const { metadata } = createInitiative(initName, description, INITIATIVES_DIR);
 
   ctx.ui.notify(
     `✓ Initiative created: ${metadata.displayName}\n${initPath}`,
@@ -237,12 +226,12 @@ async function switchToInitiative(
  * Get current initiative if cwd is inside one
  */
 function getCurrentInitiative(cwd: string): { path: string; data: Metadata } | null {
-  const metadataPath = join(cwd, ".forge", "metadata.json");
-  if (!existsSync(metadataPath)) return null;
+  const file = metadataPath(cwd);
+  if (!existsSync(file)) return null;
 
   try {
-    const data = loadMetadata(metadataPath);
-    return { path: metadataPath, data };
+    const data = loadMetadata(file);
+    return { path: file, data };
   } catch {
     return null;
   }
@@ -252,28 +241,5 @@ function getCurrentInitiative(cwd: string): { path: string; data: Metadata } | n
  * List all initiatives
  */
 function listInitiatives(): Metadata[] {
-  if (!existsSync(INITIATIVES_DIR)) return [];
-
-  const { readdirSync } = require("node:fs");
-  const initiatives: Metadata[] = [];
-
-  for (const entry of readdirSync(INITIATIVES_DIR, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-
-    const metadataPath = join(INITIATIVES_DIR, entry.name, ".forge", "metadata.json");
-    if (existsSync(metadataPath)) {
-      try {
-        initiatives.push(loadMetadata(metadataPath));
-      } catch {
-        // Skip invalid initiatives
-      }
-    }
-  }
-
-  // Sort by last updated
-  initiatives.sort((a, b) => 
-    new Date(b.updated).getTime() - new Date(a.updated).getTime()
-  );
-
-  return initiatives;
+  return listInitiativeEntries(INITIATIVES_DIR).map((entry: { metadata: Metadata }) => entry.metadata);
 }

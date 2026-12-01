@@ -6,26 +6,71 @@
 /**
  * Generate AGENTS.md content from metadata
  */
-export function generateAgentsMd(metadata) {
+function hierarchySection(metadata, { parent, siblings = [], children = [] } = {}) {
+  const row = (m) => `| \`${m.name}\` | ${m.stage} | ${m.nextAction} |`;
+  const table = (items) =>
+    `| Initiative | Stage | Next action |\n|---|---|---|\n${items.map(row).join("\n")}`;
+
+  if (metadata.type === "epic") {
+    const done = children.filter((c) => c.stage === "done").length;
+    return `## 🧭 Epic
+
+This is an **epic**: it groups smaller initiatives. Work on a child initiative from its own directory (\`forge show --in <name>\`); use this epic for the big picture.
+
+**Children:** ${done}/${children.length} done
+
+${children.length ? table(children) : "_No child initiatives yet. Create one with_ \`forge new \"...\" --parent " + metadata.name + "\`"}
+
+---
+
+`;
+  }
+
+  if (metadata.parent) {
+    if (!parent) {
+      return `## 🧭 Parent epic
+
+Belongs to epic \`${metadata.parent}\` (not found or not an epic; run \`forge show --in ${metadata.parent}\`).
+
+---
+
+`;
+    }
+    const keyDecisions = (parent.decisions || []).slice(0, 5);
+    return `## 🧭 Part of epic: ${parent.displayName} (\`${parent.name}\`)
+
+**Epic outcome:** ${parent.outcome}  
+**Epic stage:** ${parent.stage}${parent.constraints?.length ? `\n\n**Epic constraints:**\n${parent.constraints.map((c) => `- ${c}`).join("\n")}` : ""}${keyDecisions.length ? `\n\n**Epic decisions (respect these):**\n${keyDecisions.map((d) => `- ${d.decision} — ${d.rationale}`).join("\n")}` : ""}${siblings.length ? `\n\n**Sibling initiatives:**\n\n${table(siblings)}` : ""}
+
+Full epic context: \`forge show --in ${parent.name}\`
+
+---
+
+`;
+  }
+  return "";
+}
+
+export function generateAgentsMd(metadata, context = {}) {
   const activeBlockers = metadata.blockers?.filter((b) => b.active).length || 0;
   const openQuestions = metadata.questions?.filter((q) => q.open).length || 0;
-  const completedDoD = metadata.definitionOfDone?.filter((d) => d.completed).length || 0;
-  const totalDoD = metadata.definitionOfDone?.length || 0;
+  const completedAC = metadata.acceptanceCriteria?.filter((d) => d.completed).length || 0;
+  const totalAC = metadata.acceptanceCriteria?.length || 0;
 
   return `# Forge Initiative Workspace
 
-**Initiative:** ${metadata.displayName}  
+**${metadata.type === "epic" ? "Epic" : "Initiative"}:** ${metadata.displayName}  
 **Stage:** ${metadata.stage} · **Next:** ${metadata.nextAction}
 
 ---
 
-## 📂 Workspace Structure
+${hierarchySection(metadata, context)}## 📂 Workspace Structure
 
 \`\`\`
 initiative/
 ├── .forge/
 │   └── metadata.json    # ALL workspace data (read this first)
-├── AGENTS.md            # This file (how to work with the workspace)
+├── AGENTS.md            # This file (generated; CLAUDE.md imports it)
 └── outputs/             # Deliverables and artifacts
 \`\`\`
 
@@ -44,7 +89,7 @@ cat .forge/metadata.json
 - \`outcome\` — what success looks like
 - \`stage\` — current lifecycle phase
 - \`nextAction\` — immediate next step
-- \`definitionOfDone[]\` — completion criteria
+- \`acceptanceCriteria[]\` — completion criteria
 - \`constraints[]\` — limitations and requirements
 - \`blockers[]\` — current obstacles (active: true)
 - \`questions[]\` — open questions (open: true)
@@ -171,10 +216,10 @@ All updates go directly to \`.forge/metadata.json\`. Use these patterns:
 - \`tip\` - tips, best practices to remember
 - \`context\` - general context information
 
-#### ✓ **Complete a DoD Item**
+#### ✓ **Complete an Acceptance Criterion**
 
 \`\`\`javascript
-// Find in definitionOfDone[] and update
+// Find in acceptanceCriteria[] and update
 {
   "criterion": "Integration tests passing with >80% coverage",
   "completed": true,
@@ -206,13 +251,13 @@ All updates go directly to \`.forge/metadata.json\`. Use these patterns:
 "updated": new Date().toISOString()
 \`\`\`
 
-**No confirmation required** — just write the file atomically.
+**Propose first, then write.** Show the user the exact change and write \`.forge/metadata.json\` only after they confirm (see the \`forge\` skill). Re-read the file right before writing and keep the JSON valid. Run \`forge check\` if the CLI is available.
 
 ---
 
 ### 4️⃣ **Complete the Initiative**
 
-When all \`definitionOfDone[]\` items have \`completed: true\`:
+When all \`acceptanceCriteria[]\` items have \`completed: true\`:
 
 \`\`\`javascript
 // Set stage to done
@@ -247,7 +292,7 @@ When all \`definitionOfDone[]\` items have \`completed: true\`:
 | \`blocked\` | Blocker resolved | \`building\` |
 | \`building\` | Ready for review | \`review\` |
 | \`review\` | Changes needed | \`building\` |
-| \`review\` | All DoD complete | \`done\` |
+| \`review\` | All AC complete | \`done\` |
 | Any | On hold | \`paused\` |
 | \`paused\` | Resume work | \`building\` or \`review\` |
 
@@ -258,7 +303,7 @@ When all \`definitionOfDone[]\` items have \`completed: true\`:
 ❌ **Don't create separate session notes files** — use \`progress[]\` array  
 ❌ **Don't duplicate data** — metadata.json is the single source of truth  
 ❌ **Don't edit this AGENTS.md file** — it's instructions, not state  
-❌ **Don't ask for confirmation before checkpointing** — just write  
+❌ **Don't write checkpoints silently** — propose, then write after confirmation  
 ❌ **Don't leave arrays unsorted** — newest first for progress/decisions  
 
 ---
@@ -269,7 +314,7 @@ When all \`definitionOfDone[]\` items have \`completed: true\`:
 **Next Action:** ${metadata.nextAction}  
 **Blockers:** ${activeBlockers} active  
 **Open Questions:** ${openQuestions}  
-**Definition of Done:** ${completedDoD}/${totalDoD} complete  
+**Acceptance Criteria:** ${completedAC}/${totalAC} complete  
 **Last Updated:** ${new Date(metadata.updated).toLocaleString()}
 
 ${metadata.memory && metadata.memory.length > 0 ? `

@@ -1,16 +1,16 @@
 ---
 name: "forge"
-description: "Maintains the Forge initiative workspace (.forge/metadata.json). Proposes structured updates at natural checkpoints (decisions, blockers, DoD completion, next action) and writes them only after user confirmation."
+description: "Maintains the Forge initiative workspace (.forge/metadata.json). Proposes structured updates at natural checkpoints (decisions, blockers, AC completion, next action) and writes them only after user confirmation."
 ---
 
 ## Overview
 
-A Forge initiative keeps all its state in **one file**: `.forge/metadata.json`. `AGENTS.md` (generated, loaded by Pi automatically) explains the protocol and shows the current state. This skill decides **when** to propose updates to `metadata.json`; the field patterns live in `AGENTS.md`.
+A Forge initiative keeps all its state in **one file**: `.forge/metadata.json`. `AGENTS.md` (generated; loaded by Pi and Codex, and imported by Claude Code through `CLAUDE.md`) explains the protocol and shows the current state. This skill decides **when** to propose updates to `metadata.json`; the field patterns live in `AGENTS.md`.
 
 **Principles**
 - 🔍 **Propose-then-write** — never update silently; show the change and wait for confirmation.
-- ✅ **Detect DoD completion** — mark `definitionOfDone[]` items done when the work clearly satisfies them.
-- 🔀 **Keep fields aligned** — `stage`, `nextAction`, `progress[]`, blockers and DoD must not contradict each other.
+- ✅ **Detect AC completion** — mark `acceptanceCriteria[]` items done when the work clearly satisfies them.
+- 🔀 **Keep fields aligned** — `stage`, `nextAction`, `progress[]`, blockers and AC must not contradict each other.
 - 📁 **Track outputs** — list deliverables saved in `outputs/` in `outputs[]`.
 - 🧷 **Edit, don't rewrite** — change only the fields involved; preserve the rest of the file.
 
@@ -23,7 +23,7 @@ A Forge initiative keeps all its state in **one file**: `.forge/metadata.json`. 
 3. **Blocker added or resolved** — update `blockers[]` and `stage` (`blocked` ↔ `building`).
 4. **Open question answered** — close the entry in `questions[]`.
 5. **Next action changes** — update `nextAction`.
-6. **DoD item completed** — set `completed: true` and `completedAt`.
+6. **AC item completed** — set `completed: true` and `completedAt`.
 7. **Important context to remember** — add to `memory[]` (preference, fact, tip, context), e.g. when the user says "memorize this".
 8. **User asks** — "save progress", "checkpoint".
 
@@ -40,7 +40,7 @@ A Forge initiative keeps all its state in **one file**: `.forge/metadata.json`. 
 📍 Checkpoint proposal
   • progress: "Implemented login endpoint"
   • decision: "Use bcrypt, cost 12" (rejected: argon2)
-  • DoD: "Login works" → completed
+  • AC: "Login works" → completed
   • nextAction: "Add refresh tokens"
   Apply? [yes / edit / skip]
 ```
@@ -52,10 +52,10 @@ A Forge initiative keeps all its state in **one file**: `.forge/metadata.json`. 
 
 ## Completion
 
-When **every** `definitionOfDone[]` item is completed, offer to finish:
+When **every** `acceptanceCriteria[]` item is completed, offer to finish:
 
 ```
-🎉 All Definition of Done items complete. Mark the initiative as done? [yes / not yet]
+🎉 All Acceptance Criteria items complete. Mark the initiative as done? [yes / not yet]
 ```
 
 On yes, set `stage: "done"` and fill `completion` with `completedAt`, a `summary`, `keyDecisions[]` and `artifacts[]` (paths from `outputs[]`). Ask the user for optional closing notes first.
