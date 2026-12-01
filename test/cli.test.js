@@ -93,3 +93,20 @@ test("clear errors for the usual mistakes", () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("the full metadata and the initiative folder are reachable from any folder", () => {
+  const { root, here, dir, meta } = setup();
+  try {
+    here("new", "Landing", "--name", "landing");
+    here("decide", "Use Astro", "--why", "fast", "--in", "landing");
+    const shown = JSON.parse(here("show", "landing"));
+    assert.deepEqual(shown, meta("landing")); // everything, not a recap
+    assert.equal(shown.decisions[0].decision, "Use Astro");
+    assert.equal(here("path", "landing").trim(), dir("landing"));
+    assert.equal(JSON.parse(here("show", "--in", "landing")).name, "landing");
+    assert.throws(() => here("show", "nope"), /not found/);
+    assert.throws(() => here("show"), /No initiative here/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

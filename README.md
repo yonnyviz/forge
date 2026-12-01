@@ -4,21 +4,27 @@ Keep a piece of work's state in one file, and hand it off between coding agents 
 
 An **initiative** is a folder. Its state lives in `.forge/metadata.json`, not in the conversation, so a different agent (or the same one tomorrow) can pick it up.
 
-## Quick start
+## Install (once, global)
 
 ```bash
-git clone https://github.com/yonnyviz/forge && cd forge && npm link   # provides the `forge` command
-
-forge new "Landing page"          # creates ~/Documents/initiatives/landing-page
-cd ~/Documents/initiatives/landing-page
-claude                            # or: codex / pi
+npm install -g github:yonnyviz/forge     # the `forge` command, available from any folder
+forge install-skill                      # the Forge skill for Claude Code and Codex
 ```
 
-The agent reads `AGENTS.md` (Claude Code reads `CLAUDE.md`, which imports it), runs `forge resume`, works, and ends with `forge handoff`.
+`forge install-skill` copies one file to `~/.claude/skills/forge/` (Claude Code) and `~/.agents/skills/forge/` (Codex); `--to <dir>` installs into another skills folder, and deleting those `forge` folders removes it. Restart the agent afterwards. For Pi, the package's `pi.skills` entry registers the same skill when it is added as a git package (see below).
 
-To use an initiative from another folder, name it: `forge resume landing-page`, `forge log "..." --in landing-page`. To make agents aware of Forge everywhere, add a line to your global instructions (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.pi/agent/AGENTS.md`):
+## How it is used
 
-> Long-running work is tracked with the `forge` CLI. When I mention an initiative, run `forge list` then `forge resume <name>`. When you stop, run `forge handoff "summary"`.
+The **skill** is what makes agents use Forge from any folder: when you mention an initiative or ask to continue, track or hand off work, the agent runs `forge list`, `forge resume <name>`, records what matters with `--in <name>`, and ends with `forge handoff`. It never assumes the working directory is the initiative's.
+
+```bash
+forge new "Landing page"        # creates ~/Documents/initiatives/landing-page
+# then, in any agent, in any folder:  "continue the landing-page initiative"
+```
+
+Inside an initiative folder, the generated `AGENTS.md` (`CLAUDE.md` imports it) gives the same protocol without the skill.
+
+The state is global too: every initiative lives under `$FORGE_INITIATIVES_DIR` (default `~/Documents/initiatives`), and `forge show <name>` prints its full `metadata.json` and `forge path <name>` its folder, from anywhere.
 
 ## Commands
 
@@ -27,6 +33,9 @@ To use an initiative from another folder, name it: `forge resume landing-page`, 
 | `forge new "description" [--name x]` | Create an initiative |
 | `forge list` | List initiatives |
 | `forge resume [name]` | Briefing for the next agent: handoff note, warnings, repo state. Read-only |
+| `forge show [name]` | The full `metadata.json` as JSON |
+| `forge path [name]` | The initiative's folder |
+| `forge install-skill [--to dir]` | Install the Forge skill (Claude Code, Codex) |
 | `forge handoff "summary" [--doing] [--verify] [--tried] [--next] [--repo path]` | Leave a note and snapshot the repo |
 | `forge log "text"` | Record progress |
 | `forge decide "text" --why "reason"` | Record a decision |
@@ -35,7 +44,7 @@ To use an initiative from another folder, name it: `forge resume landing-page`, 
 | `forge ac add "text"` / `forge ac done <n\|text>` | Acceptance criteria |
 | `forge block "text"` / `forge unblock <n\|text> --why "how"` | Blockers (sets the stage) |
 
-Run inside an initiative folder, or add `--in <name>` from anywhere. `--verify`, `--tried` and `--next` can be repeated. Set `FORGE_AGENT=claude-code|codex|pi` (or pass `--agent`) so handoffs say who wrote them.
+Run inside an initiative folder, or name it (`resume <name>`, `--in <name>`) from anywhere. `--verify`, `--tried` and `--next` can be repeated. Set `FORGE_AGENT=claude-code|codex|pi` (or pass `--agent`) so handoffs say who wrote them.
 
 ## What a handoff carries
 
@@ -53,7 +62,7 @@ my-initiative/
 └── outputs/               deliverables that are not code
 ```
 
-Initiatives live in `$FORGE_INITIATIVES_DIR` (default `~/Documents/initiatives`). The CLI is the supported way to write `metadata.json`; if an agent edits it by hand it must stay valid JSON (check with `forge resume`).
+Initiatives live in `$FORGE_INITIATIVES_DIR` (default `~/Documents/initiatives`). The CLI is the supported way to write `metadata.json`; if an agent edits it by hand it must stay valid JSON (check with `forge show`).
 
 ## Pi
 
@@ -73,6 +82,7 @@ src/ops.js               the write commands
 src/briefing.js          the resume briefing
 src/agents-template.js   AGENTS.md generator
 src/git.js, agent.js     repo snapshots, agent name
+skills/forge/SKILL.md    the skill that drives the CLI from any folder
 src/forge-simplified.ts  Pi extension (optional)
 ```
 

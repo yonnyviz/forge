@@ -10,6 +10,17 @@
     "test": "node --test test/*.test.js"
   },
   "pi": {
-    "extensions": ["./src/forge-simplified.ts"]
-  }
+    "extensions": [
+      "./src/forge-simplified.ts"
+    ],
+    "skills": [
+      "./skills/forge"
+    ]
+  },
+  "files": [
+    "bin",
+    "src",
+    "skills",
+    "README.md"
+  ]
 }

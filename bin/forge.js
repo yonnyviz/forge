@@ -3,6 +3,10 @@
  * Forge CLI: initiative state and handoff for any coding agent.
  */
 
+import { copyFileSync, mkdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { buildBriefing } from "../src/briefing.js";
 import { createInitiative, initiativesDir, listInitiatives, metadataPath, resolveInitiative } from "../src/core.js";
 import { loadMetadata, suggestInitiativeName, toKebabCase } from "../src/metadata-store.js";
@@ -13,6 +17,8 @@ const HELP = `forge - keep an initiative's state in a file, and hand it off betw
   forge new "description" [--name kebab-name]   Create an initiative
   forge list                                    List initiatives
   forge resume [name]                           Briefing: handoff note, warnings, repo state
+  forge show [name]                             The full metadata.json, as JSON (from any folder)
+  forge path [name]                             Folder of the initiative (to read or open its files)
 
   forge handoff "summary" [--doing "..."] [--verify "..."] [--tried "..."] [--next "..."] [--repo path]
                                                 Leave a note for the next agent
@@ -24,6 +30,9 @@ const HELP = `forge - keep an initiative's state in a file, and hand it off betw
   forge stage <stage>                           planning|building|blocked|review|paused|done
   forge ac add "text" | forge ac done <n|text>  Acceptance criteria
   forge block "text" | forge unblock <n|text> --why "how"
+
+  forge install-skill [--to <skills dir>]       Install the Forge skill for Claude Code (~/.claude/skills)
+                                                and Codex (~/.agents/skills), so agents use forge from any folder
 
 Run inside an initiative folder, or add --in <name> from anywhere.
 Initiatives live in $FORGE_INITIATIVES_DIR (default ~/Documents/initiatives).
@@ -71,6 +80,12 @@ function main(argv) {
     case "resume":
       console.log(buildBriefing(loadFrom(target(pos[0]))));
       return;
+    case "show":
+      console.log(JSON.stringify(loadFrom(target(pos[0])), null, 2));
+      return;
+    case "path":
+      console.log(target(pos[0]));
+      return;
     case "handoff":
       console.log(
         ops.writeHandoff(
@@ -103,6 +118,18 @@ function main(argv) {
       if (pos[0] === "add") console.log(ops.addAC(target(), rest));
       else if (pos[0] === "done") console.log(ops.completeAC(target(), rest));
       else throw new Error('Usage: forge ac add "text" | forge ac done <n|text>');
+      return;
+    }
+    case "install-skill": {
+      const source = fileURLToPath(new URL("../skills/forge/SKILL.md", import.meta.url));
+      const dirs = flags.to ? [flags.to] : [join(homedir(), ".claude", "skills"), join(homedir(), ".agents", "skills")];
+      for (const dir of dirs) {
+        const target = join(dir, "forge", "SKILL.md");
+        mkdirSync(join(dir, "forge"), { recursive: true });
+        copyFileSync(source, target);
+        console.log(`Installed ${target}`);
+      }
+      console.log("Restart the agent so it picks the skill up. To remove it, delete those forge folders.");
       return;
     }
     case undefined:
