@@ -46,7 +46,7 @@ test("use + write commands work from an unrelated folder", () => {
     assert.equal(m.stage, "done");
     assert.equal(m.completion.summary, "Shipped the landing page");
     assert.deepEqual(m.completion.keyDecisions, ["Use Astro"]);
-    assert.equal(m.nextAction, "Write copy");
+    assert.equal(m.nextAction, "None (completed)");
     assert.equal(m.progress[0].entry, "Hero section done");
     assert.deepEqual(m.decisions[0].alternatives, ["Next.js (heavier)"]);
     assert.equal(m.memory[0].category, "preference");
