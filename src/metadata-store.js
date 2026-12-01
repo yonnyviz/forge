@@ -272,6 +272,54 @@ export function validateMetadata(metadata) {
     });
   }
 
+  // Sessions
+  if (metadata.sessions !== undefined && Array.isArray(metadata.sessions)) {
+    metadata.sessions.forEach((item, index) => {
+      if (!item.start || !isValidISO8601(item.start)) {
+        errors.push({ field: `sessions[${index}].start`, message: "Must be a valid ISO 8601 timestamp" });
+      }
+      if (item.end !== undefined && !isValidISO8601(item.end)) {
+        errors.push({ field: `sessions[${index}].end`, message: "Must be a valid ISO 8601 timestamp" });
+      }
+    });
+  }
+
+  // Repos
+  if (metadata.repos !== undefined) {
+    if (!Array.isArray(metadata.repos)) {
+      errors.push({ field: "repos", message: "Must be an array" });
+    } else {
+      metadata.repos.forEach((item, index) => {
+        if (!item.path || typeof item.path !== "string") {
+          errors.push({ field: `repos[${index}].path`, message: "Required string field missing" });
+        }
+      });
+    }
+  }
+
+  // Handoff
+  if (metadata.handoff !== undefined) {
+    const h = metadata.handoff;
+    if (!h || typeof h !== "object") {
+      errors.push({ field: "handoff", message: "Must be an object" });
+    } else {
+      if (!h.from || typeof h.from !== "string") {
+        errors.push({ field: "handoff.from", message: "Required string field missing" });
+      }
+      if (!h.at || !isValidISO8601(h.at)) {
+        errors.push({ field: "handoff.at", message: "Must be a valid ISO 8601 timestamp" });
+      }
+      if (!h.summary || typeof h.summary !== "string") {
+        errors.push({ field: "handoff.summary", message: "Required string field missing" });
+      }
+      for (const f of ["nextSteps", "triedAndFailed", "verifyFirst"]) {
+        if (!Array.isArray(h[f]) || h[f].some((x) => typeof x !== "string")) {
+          errors.push({ field: `handoff.${f}`, message: "Must be an array of strings" });
+        }
+      }
+    }
+  }
+
   return errors;
 }
 

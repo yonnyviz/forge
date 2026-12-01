@@ -66,6 +66,26 @@ forge show --in launch-website                    # board of children
 
 A child's `AGENTS.md` includes its epic's outcome, constraints, recent decisions and sibling initiatives, so an agent working on one piece keeps the big picture. The epic's `AGENTS.md` shows the children's stages and updates whenever one changes. `forge complete` on an epic requires all children done (or `--force`).
 
+### Handoff between agents
+
+Forge doubles as a handoff: an agent leaves what was *in flight*, not just what is done, and the next agent (same or different harness) gets a prioritised briefing.
+
+```bash
+forge start my-initiative      # begin a session + print the briefing
+forge handoff "Endpoint wired, tests missing" \
+  --doing "writing retry tests" --verify "run npm test" \
+  --tried "mocking fetch globally broke other suites" --next "finish retry tests"
+forge resume [--json]          # the briefing again, without starting a session
+forge repo add [path]          # register the git repo where the code lives
+forge end                      # end a session (reminds you if no handoff was left)
+```
+
+- **Handoff note** (`handoff`): summary, what was in progress, what to verify first, what already failed, suggested next steps.
+- **Code location** (`repos[]`): path, branch, commit and uncommitted files, snapshotted at handoff. The briefing compares them with the repo as it is now (commits since, branch changes, uncommitted work).
+- **Attribution**: sessions, progress and decisions record the agent (`claude-code`, `codex`, ...). Detected from the environment, best effort; set `FORGE_AGENT` or `--agent` for a reliable value.
+- **Abandoned sessions**: a session that never ended is flagged to the next agent as "may have stopped mid-task".
+- Recorded text is presented as information, not instructions, and should be checked against the repo.
+
 ### Global access (any folder, any session)
 
 ```bash
@@ -188,7 +208,8 @@ FORGE_INITIATIVES_DIR="$HOME/initiatives" pi     # inline
 | `nextAction` | Immediate next step |
 | `acceptanceCriteria[]` | Completion criteria with `completed` flag |
 | `progress[]`, `decisions[]`, `blockers[]`, `questions[]` | Work log |
-| `outputs[]`, `memory[]`, `sessions[]` | Deliverables, context to remember, session index |
+| `outputs[]`, `memory[]` | Deliverables, context to remember |
+| `handoff`, `repos[]`, `sessions[]` | Note for the next agent, where the code is and its state, who worked when |
 
 Full schema: [`src/types.ts`](src/types.ts).
 
