@@ -75,21 +75,21 @@ export function setStage(path, stage) {
   });
 }
 
-export function addDoD(path, criterion) {
+export function addAC(path, criterion) {
   return update(path, (m) => {
-    m.definitionOfDone.push({ criterion: requireText(criterion, "Criterion"), completed: false });
-    return "Definition-of-done item added";
+    m.acceptanceCriteria.push({ criterion: requireText(criterion, "Criterion"), completed: false });
+    return "Acceptance-criteria item added";
   });
 }
 
-export function completeDoD(path, ref) {
+export function completeAC(path, ref) {
   return update(path, (m) => {
-    const item = pick(m.definitionOfDone, "criterion", requireText(ref, "Item"), "DoD item");
+    const item = pick(m.acceptanceCriteria, "criterion", requireText(ref, "Item"), "AC item");
     item.completed = true;
     item.completedAt = now();
-    const left = m.definitionOfDone.filter((d) => !d.completed).length;
+    const left = m.acceptanceCriteria.filter((d) => !d.completed).length;
     return left === 0
-      ? `Completed: ${item.criterion}\nAll Definition of Done items are complete. Ask the user whether to mark the initiative done.`
+      ? `Completed: ${item.criterion}\nAll Acceptance Criteria items are complete. Ask the user whether to mark the initiative done.`
       : `Completed: ${item.criterion} (${left} left)`;
   });
 }
@@ -121,10 +121,10 @@ export function resolveBlocker(path, ref, resolution) {
 export function completeInitiative(path, summary, { force = false } = {}) {
   return update(path, (m) => {
     const text = requireText(summary, "Summary");
-    const pending = m.definitionOfDone.filter((d) => !d.completed);
+    const pending = m.acceptanceCriteria.filter((d) => !d.completed);
     if (pending.length && !force) {
       throw new Error(
-        `${pending.length} Definition of Done item(s) pending: ${pending.map((d) => d.criterion).join("; ")}. Complete them or pass --force.`
+        `${pending.length} Acceptance Criteria item(s) pending: ${pending.map((d) => d.criterion).join("; ")}. Complete them or pass --force.`
       );
     }
     m.stage = "done";
@@ -154,7 +154,7 @@ export function formatShow(m) {
     `Outcome: ${m.outcome}`,
     `Next: ${m.nextAction}`,
     m.constraints.length ? `Constraints:\n${m.constraints.map((c) => `  - ${c}`).join("\n")}` : "",
-    `\nDefinition of Done:\n${list(m.definitionOfDone, (d, i) => `  ${i + 1}. [${d.completed ? "x" : " "}] ${d.criterion}`)}`,
+    `\nAcceptance Criteria:\n${list(m.acceptanceCriteria, (d, i) => `  ${i + 1}. [${d.completed ? "x" : " "}] ${d.criterion}`)}`,
     `\nActive blockers:\n${list(m.blockers.filter((b) => b.active), (b) => `  - ${b.blocker}`)}`,
     `\nOpen questions:\n${list(m.questions.filter((q) => q.open), (q) => `  - ${q.question}`)}`,
     `\nDecisions (recent):\n${list(m.decisions.slice(0, 5), (d) => `  - ${d.decision} — ${d.rationale}`)}`,

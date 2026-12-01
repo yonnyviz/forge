@@ -21,10 +21,10 @@ export function createMetadata(name, displayName, outcome) {
     outcome: outcome || displayName,
     constraints: [],
     stage: "planning",
-    nextAction: "Define the outcome and definition of done",
+    nextAction: "Define the outcome and acceptance criteria",
     created: now,
     updated: now,
-    definitionOfDone: [],
+    acceptanceCriteria: [],
     progress: [
       {
         timestamp: now,
@@ -51,6 +51,12 @@ export function loadMetadata(path) {
   try {
     const content = readFileSync(path, "utf8");
     const data = JSON.parse(content);
+
+    // Migrate files written before the rename: definitionOfDone -> acceptanceCriteria
+    if ("definitionOfDone" in data && !("acceptanceCriteria" in data)) {
+      data.acceptanceCriteria = data.definitionOfDone;
+      delete data.definitionOfDone;
+    }
 
     // Validate after loading
     const errors = validateMetadata(data);
@@ -154,7 +160,7 @@ export function validateMetadata(metadata) {
   // Required arrays
   const requiredArrays = [
     "constraints",
-    "definitionOfDone",
+    "acceptanceCriteria",
     "progress",
     "decisions",
     "blockers",
@@ -188,18 +194,18 @@ export function validateMetadata(metadata) {
     });
   }
 
-  // Validate definition of done items
-  if (Array.isArray(metadata.definitionOfDone)) {
-    metadata.definitionOfDone.forEach((item, index) => {
+  // Validate acceptance criteria items
+  if (Array.isArray(metadata.acceptanceCriteria)) {
+    metadata.acceptanceCriteria.forEach((item, index) => {
       if (!item.criterion || typeof item.criterion !== "string") {
         errors.push({
-          field: `definitionOfDone[${index}].criterion`,
+          field: `acceptanceCriteria[${index}].criterion`,
           message: "Required string field missing",
         });
       }
       if (typeof item.completed !== "boolean") {
         errors.push({
-          field: `definitionOfDone[${index}].completed`,
+          field: `acceptanceCriteria[${index}].completed`,
           message: "Must be a boolean",
         });
       }

@@ -9,8 +9,8 @@
 export function generateAgentsMd(metadata) {
   const activeBlockers = metadata.blockers?.filter((b) => b.active).length || 0;
   const openQuestions = metadata.questions?.filter((q) => q.open).length || 0;
-  const completedDoD = metadata.definitionOfDone?.filter((d) => d.completed).length || 0;
-  const totalDoD = metadata.definitionOfDone?.length || 0;
+  const completedAC = metadata.acceptanceCriteria?.filter((d) => d.completed).length || 0;
+  const totalAC = metadata.acceptanceCriteria?.length || 0;
 
   return `# Forge Initiative Workspace
 
@@ -44,7 +44,7 @@ cat .forge/metadata.json
 - \`outcome\` — what success looks like
 - \`stage\` — current lifecycle phase
 - \`nextAction\` — immediate next step
-- \`definitionOfDone[]\` — completion criteria
+- \`acceptanceCriteria[]\` — completion criteria
 - \`constraints[]\` — limitations and requirements
 - \`blockers[]\` — current obstacles (active: true)
 - \`questions[]\` — open questions (open: true)
@@ -171,10 +171,10 @@ All updates go directly to \`.forge/metadata.json\`. Use these patterns:
 - \`tip\` - tips, best practices to remember
 - \`context\` - general context information
 
-#### ✓ **Complete a DoD Item**
+#### ✓ **Complete an Acceptance Criterion**
 
 \`\`\`javascript
-// Find in definitionOfDone[] and update
+// Find in acceptanceCriteria[] and update
 {
   "criterion": "Integration tests passing with >80% coverage",
   "completed": true,
@@ -212,7 +212,7 @@ All updates go directly to \`.forge/metadata.json\`. Use these patterns:
 
 ### 4️⃣ **Complete the Initiative**
 
-When all \`definitionOfDone[]\` items have \`completed: true\`:
+When all \`acceptanceCriteria[]\` items have \`completed: true\`:
 
 \`\`\`javascript
 // Set stage to done
@@ -247,7 +247,7 @@ When all \`definitionOfDone[]\` items have \`completed: true\`:
 | \`blocked\` | Blocker resolved | \`building\` |
 | \`building\` | Ready for review | \`review\` |
 | \`review\` | Changes needed | \`building\` |
-| \`review\` | All DoD complete | \`done\` |
+| \`review\` | All AC complete | \`done\` |
 | Any | On hold | \`paused\` |
 | \`paused\` | Resume work | \`building\` or \`review\` |
 
@@ -269,7 +269,7 @@ When all \`definitionOfDone[]\` items have \`completed: true\`:
 **Next Action:** ${metadata.nextAction}  
 **Blockers:** ${activeBlockers} active  
 **Open Questions:** ${openQuestions}  
-**Definition of Done:** ${completedDoD}/${totalDoD} complete  
+**Acceptance Criteria:** ${completedAC}/${totalAC} complete  
 **Last Updated:** ${new Date(metadata.updated).toLocaleString()}
 
 ${metadata.memory && metadata.memory.length > 0 ? `

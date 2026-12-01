@@ -87,3 +87,21 @@ test("CLI new / status / check / list", () => {
     rmSync(base, { recursive: true, force: true });
   }
 });
+
+test("legacy definitionOfDone is migrated to acceptanceCriteria on load", async () => {
+  const { loadMetadata } = await import("../src/metadata-store.js");
+  const base = tmp();
+  try {
+    const { path } = createInitiative("old", "Old", base);
+    const file = join(path, ".forge", "metadata.json");
+    const data = JSON.parse(readFileSync(file, "utf8"));
+    data.definitionOfDone = [{ criterion: "Works", completed: true }];
+    delete data.acceptanceCriteria;
+    writeFileSync(file, JSON.stringify(data));
+    const loaded = loadMetadata(file);
+    assert.equal(loaded.acceptanceCriteria[0].criterion, "Works");
+    assert.equal("definitionOfDone" in loaded, false);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});

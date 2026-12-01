@@ -60,7 +60,7 @@ forge install --apply    # global skill + marked note for Claude, Codex, Pi
 forge use my-initiative  # set the active initiative from anywhere
 forge show               # load its state
 forge log "..."  ·  forge decide "..." --why "..."  ·  forge next "..."  ·  forge stage building
-forge dod add|done  ·  forge block / unblock  ·  forge remember "..."  ·  forge complete "summary"
+forge ac add|done  ·  forge block / unblock  ·  forge remember "..."  ·  forge complete "summary"
 ```
 
 Which initiative a command targets: `--in <name>` > `$FORGE_ACTIVE` > the initiative containing the cwd > the one set by `forge use`. Note that `forge use` is stored globally, so two sessions share it; use `--in` or `$FORGE_ACTIVE` to pin one per session.
@@ -156,7 +156,7 @@ FORGE_INITIATIVES_DIR="$HOME/initiatives" pi     # inline
 
 | Path | Purpose |
 |---|---|
-| `.forge/metadata.json` | **All initiative data**: outcome, stage, next action, definition of done, progress, decisions, blockers, questions, outputs, memory |
+| `.forge/metadata.json` | **All initiative data**: outcome, stage, next action, acceptance criteria, progress, decisions, blockers, questions, outputs, memory |
 | `AGENTS.md` | Agent context file: workspace map, working protocol and current state (generated from the metadata) |
 | `CLAUDE.md`, `.claude/skills/`, `.agents/skills/` | Claude Code / Codex integration (generated) |
 | `outputs/` | Deliverables and artifacts |
@@ -171,7 +171,7 @@ FORGE_INITIATIVES_DIR="$HOME/initiatives" pi     # inline
 |---|---|
 | `stage` | `planning` \| `building` \| `blocked` \| `review` \| `paused` \| `done` |
 | `nextAction` | Immediate next step |
-| `definitionOfDone[]` | Completion criteria with `completed` flag |
+| `acceptanceCriteria[]` | Completion criteria with `completed` flag |
 | `progress[]`, `decisions[]`, `blockers[]`, `questions[]` | Work log |
 | `outputs[]`, `memory[]`, `sessions[]` | Deliverables, context to remember, session index |
 
@@ -199,7 +199,7 @@ forge/
 ├── src/
 │   ├── forge-simplified.ts   # Pi extension entry point (/forge)
 │   ├── core.js               # Harness-agnostic create/sync/list
-│   ├── metadata-store.ts/.js # Create, load, save, validate metadata
+│   ├── metadata-store.js # Create, load, save, validate metadata
 │   ├── agents-template.js    # AGENTS.md generator
 │   └── types.ts              # Metadata schema
 ├── bin/forge.js              # CLI

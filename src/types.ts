@@ -4,7 +4,7 @@
 
 export type Stage = "planning" | "building" | "blocked" | "review" | "paused" | "done";
 
-export interface DefinitionOfDoneItem {
+export interface AcceptanceCriterion {
   criterion: string;
   completed: boolean;
   completedAt?: string;
@@ -84,7 +84,7 @@ export interface Metadata {
   updated: string;
   
   // Completion criteria
-  definitionOfDone: DefinitionOfDoneItem[];
+  acceptanceCriteria: AcceptanceCriterion[];
   
   // Work log
   progress: ProgressEntry[];

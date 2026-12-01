@@ -32,10 +32,10 @@ test("use + write commands work from an unrelated folder", () => {
     run("log", "Hero section done");
     run("decide", "Use Astro", "--why", "fast", "--alt", "Next.js (heavier)");
     run("next", "Write copy");
-    run("dod", "add", "Deployed");
-    run("dod", "add", "Lighthouse > 90");
-    assert.match(run("dod", "done", "1"), /1 left/);
-    assert.match(run("dod", "done", "Lighthouse"), /All Definition of Done/);
+    run("ac", "add", "Deployed");
+    run("ac", "add", "Lighthouse > 90");
+    assert.match(run("ac", "done", "1"), /1 left/);
+    assert.match(run("ac", "done", "Lighthouse"), /All Acceptance Criteria/);
     run("block", "Waiting on domain");
     assert.match(run("unblock", "1", "--why", "Bought"), /stage: building/);
     run("stage", "review");
@@ -58,10 +58,10 @@ test("use + write commands work from an unrelated folder", () => {
   }
 });
 
-test("complete refuses pending DoD items unless --force", () => {
+test("complete refuses pending AC items unless --force", () => {
   const { run } = setup();
   run("new", "X", "--name", "x");
-  run("dod", "add", "Never done", "--in", "x");
+  run("ac", "add", "Never done", "--in", "x");
   assert.throws(() => run("complete", "done", "--in", "x"), /pending/);
   assert.match(run("complete", "done", "--force", "--in", "x"), /completed/);
 });

@@ -35,9 +35,9 @@ Update (propose first, run after the user confirms):
   forge decide "text" --why "..." [--alt "..."] Record a decision
   forge next "text"                             Set the next action
   forge stage <stage>                           planning|building|blocked|review|paused|done
-  forge dod add "text" | forge dod done <n|text>
+  forge ac add "text" | forge ac done <n|text>
   forge block "text" | forge unblock <n|text> --why "..."
-  forge complete "summary" [--force]            Mark done (needs all DoD items complete unless --force)
+  forge complete "summary" [--force]            Mark done (needs all AC items complete unless --force)
   forge remember "text" [--category preference|fact|tip|context]
 
 Setup:
@@ -114,13 +114,13 @@ function main(argv) {
     case "status": {
       const { pos, flags } = parseArgs(args);
       const m = loadMetadata(metadataPath(resolveInitiative({ explicit: flags.in || pos[0] })));
-      const done = m.definitionOfDone.filter((d) => d.completed).length;
+      const done = m.acceptanceCriteria.filter((d) => d.completed).length;
       console.log(
         [
           m.displayName,
           `Stage: ${m.stage}`,
           `Next:  ${m.nextAction}`,
-          `DoD:   ${done}/${m.definitionOfDone.length}`,
+          `AC:   ${done}/${m.acceptanceCriteria.length}`,
           `Blockers: ${m.blockers.filter((b) => b.active).length} active`,
           `Questions: ${m.questions.filter((q) => q.open).length} open`,
         ].join("\n")
@@ -155,6 +155,7 @@ function main(argv) {
     case "remember":
     case "block":
     case "unblock":
+    case "ac":
     case "dod": {
       const { pos, flags } = parseArgs(args);
       const path = target(flags);
@@ -167,9 +168,9 @@ function main(argv) {
       else if (cmd === "remember") msg = ops.remember(path, pos.join(" "), flags.category);
       else if (cmd === "block") msg = ops.addBlocker(path, pos.join(" "));
       else if (cmd === "unblock") msg = ops.resolveBlocker(path, pos.join(" "), flags.why);
-      else if (pos[0] === "add") msg = ops.addDoD(path, pos.slice(1).join(" "));
-      else if (pos[0] === "done") msg = ops.completeDoD(path, pos.slice(1).join(" "));
-      else throw new Error('Usage: forge dod add "text" | forge dod done <n|text>');
+      else if (pos[0] === "add") msg = ops.addAC(path, pos.slice(1).join(" "));
+      else if (pos[0] === "done") msg = ops.completeAC(path, pos.slice(1).join(" "));
+      else throw new Error('Usage: forge ac add "text" | forge ac done <n|text>');
       console.log(msg);
       return;
     }
