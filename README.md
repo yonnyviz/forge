@@ -1,6 +1,6 @@
 # 🔨 Forge Extension
 
-Manage initiatives and work sessions inside Pi with structured metadata and tracking.
+Manage initiatives inside Pi with a single structured metadata file and an auto-loaded agent guide.
 
 ## 📑 Contents
 
@@ -12,6 +12,7 @@ Manage initiatives and work sessions inside Pi with structured metadata and trac
 - [File Structure](#-file-structure)
 - [Metadata Fields](#-metadata-fields)
 - [State Management](#-state-management)
+- [Development](#-development)
 
 ---
 
@@ -32,48 +33,17 @@ Manage initiatives and work sessions inside Pi with structured metadata and trac
 
 ## 🚀 `/forge` Command
 
-Run `/forge` inside Pi to open the initiative management workflow.
-
-| Action | Description |
+| Invocation | Description |
 |---|---|
-| ⚡ **Quick task** | Continue working without creating a Forge record |
-| ➕ **Create initiative** | Start a new persistent initiative |
-| 📂 **Manage current initiative** | View/manage the initiative rooted at the current Pi directory |
-| ▶️ **Resume session** | Pick up a recent session |
-| ⚙️ **Update status** | Change status: Active, Paused, Blocked, Completed |
-| 🗑️ **Delete initiative** | Permanently remove an initiative |
+| `/forge` | Outside an initiative: list initiatives (stage shown) to switch to one, or create a new one. Inside one: show its stage and next action |
+| `/forge new "description"` | Create an initiative from a description |
 
-### 📝 Common Workflows
-
-**Create an initiative**
-1. `/forge` → select persistent initiative creation
+### 📝 Create an initiative
+1. `/forge` → **➕ Create new initiative** (or `/forge new "..."`)
 2. Describe the goal → confirm the suggested kebab-case name
-3. Optionally switch to the new initiative immediately
+3. Optionally start a fresh Pi session inside it
 
-Creates: `.forge/metadata.json`, `.forge/sessions.log`, `AGENTS.md`, `brief.md`, `memory.md`, `outputs/`
-
-**Create a session**
-1. `/forge` → select an initiative
-2. Choose "➕ Start a new session"
-3. Enter session name (kebab-case), optionally name the Pi session
-4. Template created at `sessions/YYYY-MM-DD_name/notes.md`
-
-**Resume a session**
-1. `/forge` → select an initiative
-2. Choose "▶️ Resume a recent session"
-3. Select from recent sessions → notes preview is shown
-
-**Update status**
-1. `/forge` → select an initiative
-2. Choose "⚙️ Update initiative status"
-3. Set Active / Paused / Blocked / Completed + optional progress note
-
-**Migrate a legacy initiative**
-1. `/forge` → select a legacy initiative (one without `brief.md`/`memory.md`)
-2. Choose "🔄 Preview workflow migration"
-3. Review migration plan → confirm to apply
-
-Creates missing `brief.md`/`memory.md`/`outputs/`, upgrades metadata to schema v2, backs up old metadata as `.forge/metadata.pre-v2*.json`. Existing docs (README, `.claude.md`, roadmap, decisions, sessions, artifacts) are preserved. A conflicting `brief.md`/`memory.md` blocks migration instead of overwriting.
+Creates: `.forge/metadata.json`, `AGENTS.md`, `outputs/`
 
 ---
 
@@ -99,7 +69,7 @@ Edit `~/.pi/agent/settings.json` (create it if missing):
 /reload
 ```
 
-Pi will fetch the repo, read `package.json`, auto-load `src/forge.ts`, and register `/forge`.
+Pi will fetch the repo, read `package.json`, auto-load `src/forge-simplified.ts`, and register `/forge`.
 
 ### 3. (Optional) Set initiatives directory
 
@@ -125,7 +95,7 @@ Pi discovers extensions from:
 - **NPM packages:** `npm:` prefix
 
 Forge uses the **git package** approach:
-1. `package.json` declares `pi.extensions` → `./src/forge.ts`
+1. `package.json` declares `pi.extensions` → `./src/forge-simplified.ts`
 2. Pi clones the repo and reads `package.json`
 3. The TypeScript extension auto-loads via jiti (no build step)
 4. Changes are picked up on the next `/reload`
@@ -150,16 +120,11 @@ FORGE_INITIATIVES_DIR="$HOME/initiatives" pi     # inline
 
 | Path | Purpose |
 |---|---|
-| `AGENTS.md` | **Pi context file:** workspace map, reading protocol, current state (auto-generated) |
-| `.forge/metadata.json` | Identity, status, timestamps, document pointers, agent resume index |
-| `brief.md` | Outcome, definition of done, scope, constraints, affected paths |
-| `memory.md` | Durable context, decisions, progress, open questions, next action |
-| `outputs/` | Useful handoff/delivery artifacts |
-| `sessions/YYYY-MM-DD_name/` | Optional session chronology and notes |
+| `.forge/metadata.json` | **All initiative data**: outcome, stage, next action, definition of done, progress, decisions, blockers, questions, outputs, memory |
+| `AGENTS.md` | Pi context file: workspace map, working protocol and current state (generated from the metadata) |
+| `outputs/` | Deliverables and artifacts |
 
-**AGENTS.md** is automatically loaded by Pi from the current directory at startup, so any agent launched inside an initiative gets the workspace guide without needing to invoke `/forge`. The file is fenced by `<!-- forge:agents-guide start/end -->` markers; user-written prose outside those markers is preserved. Regenerate it via `/forge` → **📄 Refresh AGENTS.md**.
-
-Legacy initiatives may also contain `.claude.md`, `README.md`, planning files, and ADRs — these remain supported.
+`AGENTS.md` is loaded automatically by Pi from the current directory, so any agent launched inside an initiative gets the protocol without running `/forge`.
 
 ---
 
@@ -167,115 +132,49 @@ Legacy initiatives may also contain `.claude.md`, `README.md`, planning files, a
 
 | Field | Values / Type |
 |---|---|
-| `status` | `active` \| `paused` \| `blocked` \| `completed` |
-| `phase` | `planning` \| `execution` \| `review` \| `complete` |
-| `sessionCount` | Total sessions created |
-| `lastSession` | ISO timestamp of most recent session |
-| `relatedInitiatives` | Array of related initiative names |
+| `stage` | `planning` \| `building` \| `blocked` \| `review` \| `paused` \| `done` |
+| `nextAction` | Immediate next step |
+| `definitionOfDone[]` | Completion criteria with `completed` flag |
+| `progress[]`, `decisions[]`, `blockers[]`, `questions[]` | Work log |
+| `outputs[]`, `memory[]`, `sessions[]` | Deliverables, context to remember, session index |
+
+Full schema: [`src/types.ts`](src/types.ts).
 
 ---
 
 ## 🔄 State Management
 
-The extension derives the active initiative from Pi's current working directory:
+The active initiative is derived from Pi's current working directory:
 
-- Status bar shows: `🔨 current-initiative-name`
-- A running Pi process cannot switch to another initiative root
-- Use `/forge` to switch sessions or manage different initiatives
-- Legacy session state is cleared when the current directory is not an initiative
-
----
-
-## 📖 Session Workflow
-
-When you run `/forge`:
-
-1. **Initiative Selection**
-   - See all initiatives sorted by recent activity
-   - Current initiative (if in one) is marked with 🔨
-   - Choose an initiative or create a new one
-
-2. **Session Management**
-   - Start a new session or resume an existing one
-   - Sessions are timestamped: `YYYY-MM-DD_session-name`
-   - Each session gets a notes template
-
-3. **Context Integration**
-   - `AGENTS.md` auto-loads as Pi context
-   - Status bar shows active initiative
-   - Session history tracked in `.forge/sessions.log`
-
-4. **Session Switching**
-   - Select a different initiative to switch Pi's working directory
-   - Pi creates a fresh session in the new context
-   - Previous session state is preserved
+- A running Pi process cannot switch to another initiative root in place.
+- Selecting another initiative in `/forge` starts a fresh Pi session in its directory.
 
 ---
 
 ## 🛠️ Development
 
-### Running Tests
-
 ```bash
 npm test
 ```
 
-Tests cover:
-- Initiative creation and management
-- Workflow document validation
-- Legacy migration
-- Session tracking
-- Metadata integrity
-
-### Extension Structure
-
 ```
 forge/
 ├── src/
-│   ├── forge.ts              # Pi extension entry point
-│   └── initiative-store.js   # Core initiative logic
-├── skills/
-│   └── forge/                # Agent skill definitions
-├── test/
-│   └── initiative-workflow.test.js
+│   ├── forge-simplified.ts   # Pi extension entry point (/forge)
+│   ├── metadata-store.ts/.js # Create, load, save, validate metadata
+│   ├── agents-template.js    # AGENTS.md generator
+│   └── types.ts              # Metadata schema
+├── skills/forge/SKILL.md     # Agent skill: checkpoint protocol
+├── test/metadata-store.test.js
 └── package.json              # Extension manifest
 ```
 
----
-
-## 📝 Migrating from CLI
-
-**Previous CLI users:** The standalone `forge` CLI has been removed. All functionality is now available through the `/forge` command in Pi.
-
-### Before (CLI removed in v0.1.0)
-```bash
-forge launch my-initiative
-```
-
-### Now (Pi Extension)
-```bash
-pi
-/forge
-# → Select initiative from menu
-```
-
-All initiative management now happens within Pi:
-- No separate CLI to install
-- Integrated session management
-- Native Pi context switching
-- Same features, better integration
-
----
-
 ## 🤝 Contributing
 
-This extension follows Pi's git package conventions. Changes are auto-loaded on `/reload`.
-
 1. Fork and clone the repository
-2. Make your changes to `src/forge.ts` or `src/initiative-store.js`
-3. Run tests: `npm test`
-4. Update your `settings.json` to point to your fork
-5. Run `/reload` in Pi to test changes
+2. Edit `src/forge-simplified.ts` or the metadata modules
+3. Run `npm test`
+4. Point your `settings.json` to your fork and run `/reload` in Pi
 
 ---
 
