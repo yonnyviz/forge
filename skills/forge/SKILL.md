@@ -5,7 +5,7 @@ description: "Maintains the Forge initiative workspace (.forge/metadata.json). P
 
 ## Overview
 
-A Forge initiative keeps all its state in **one file**: `.forge/metadata.json`. `AGENTS.md` (generated, loaded by Pi automatically) explains the protocol and shows the current state. This skill decides **when** to propose updates to `metadata.json`; the field patterns live in `AGENTS.md`.
+A Forge initiative keeps all its state in **one file**: `.forge/metadata.json`. `AGENTS.md` (generated; loaded by Pi and Codex, and imported by Claude Code through `CLAUDE.md`) explains the protocol and shows the current state. This skill decides **when** to propose updates to `metadata.json`; the field patterns live in `AGENTS.md`.
 
 **Principles**
 - 🔍 **Propose-then-write** — never update silently; show the change and wait for confirmation.

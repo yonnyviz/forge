@@ -25,7 +25,7 @@ export function generateAgentsMd(metadata) {
 initiative/
 ├── .forge/
 │   └── metadata.json    # ALL workspace data (read this first)
-├── AGENTS.md            # This file (how to work with the workspace)
+├── AGENTS.md            # This file (generated; CLAUDE.md imports it)
 └── outputs/             # Deliverables and artifacts
 \`\`\`
 
@@ -206,7 +206,7 @@ All updates go directly to \`.forge/metadata.json\`. Use these patterns:
 "updated": new Date().toISOString()
 \`\`\`
 
-**No confirmation required** — just write the file atomically.
+**Propose first, then write.** Show the user the exact change and write \`.forge/metadata.json\` only after they confirm (see the \`forge\` skill). Re-read the file right before writing and keep the JSON valid. Run \`forge check\` if the CLI is available.
 
 ---
 
@@ -258,7 +258,7 @@ When all \`definitionOfDone[]\` items have \`completed: true\`:
 ❌ **Don't create separate session notes files** — use \`progress[]\` array  
 ❌ **Don't duplicate data** — metadata.json is the single source of truth  
 ❌ **Don't edit this AGENTS.md file** — it's instructions, not state  
-❌ **Don't ask for confirmation before checkpointing** — just write  
+❌ **Don't write checkpoints silently** — propose, then write after confirmation  
 ❌ **Don't leave arrays unsorted** — newest first for progress/decisions  
 
 ---
