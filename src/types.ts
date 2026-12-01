@@ -16,6 +16,7 @@ export interface ProgressEntry {
   timestamp: string;
   entry: string;
   session?: string;
+  agent?: string;
 }
 
 export interface Decision {
@@ -23,6 +24,7 @@ export interface Decision {
   decision: string;
   rationale: string;
   alternatives?: string[];
+  agent?: string;
 }
 
 export interface Blocker {
@@ -56,8 +58,32 @@ export interface MemoryEntry {
 export interface Session {
   start: string;
   end?: string;
+  agent?: string; // which agent/harness ran it (claude-code, codex, pi, ...)
   name?: string;
   progressEntries?: number;
+  endedWith?: "end" | "handoff" | "abandoned";
+}
+
+/** Where the code lives and what state it was in at the last handoff. */
+export interface RepoRef {
+  path: string;
+  branch?: string;
+  head?: string;
+  dirty?: string[]; // `git status --porcelain` lines (capped)
+  capturedAt: string;
+}
+
+/** Note left for the next agent: what was in flight, not just what is done. */
+export interface Handoff {
+  from: string; // agent that wrote it
+  at: string;
+  summary: string;
+  inProgress?: string;
+  nextSteps: string[];
+  triedAndFailed: string[];
+  verifyFirst: string[];
+  pickedUpAt?: string;
+  pickedUpBy?: string;
 }
 
 export interface Completion {
@@ -105,8 +131,10 @@ export interface Metadata {
   // Memory - important context to remember
   memory: MemoryEntry[];
   
-  // Sessions
+  // Sessions and handoff
   sessions: Session[];
+  repos?: RepoRef[];
+  handoff?: Handoff;
   
   // Completion (only when stage === "done")
   completion?: Completion;

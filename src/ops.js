@@ -4,7 +4,9 @@
  */
 
 import { loadMetadata, saveMetadata } from "./metadata-store.js";
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
+import { detectAgent } from "./agent.js";
+import { captureRepo, repoRoot } from "./git.js";
 import { assertEpic, isEpic, metadataPath, relatedContext, writeHarnessFiles } from "./core.js";
 
 const STAGES = ["planning", "building", "blocked", "review", "paused", "done"];
@@ -41,19 +43,20 @@ function pick(items, key, ref, what) {
   return matches[0];
 }
 
-export function logProgress(path, text) {
+export function logProgress(path, text, agent) {
   return update(path, (m) => {
-    m.progress.unshift({ timestamp: now(), entry: requireText(text, "Entry") });
+    m.progress.unshift({ timestamp: now(), entry: requireText(text, "Entry"), agent: detectAgent(agent) });
     return "Progress logged";
   });
 }
 
-export function addDecision(path, decision, rationale, alternatives = []) {
+export function addDecision(path, decision, rationale, alternatives = [], agent) {
   return update(path, (m) => {
     const entry = {
       timestamp: now(),
       decision: requireText(decision, "Decision"),
       rationale: requireText(rationale, "--why (rationale)"),
+      agent: detectAgent(agent),
     };
     if (alternatives.length) entry.alternatives = alternatives;
     m.decisions.unshift(entry);
@@ -194,3 +197,112 @@ export function formatShow(m, { parent, children = [] } = {}) {
     .filter((l) => l !== "")
     .join("\n");
 }
+
+// ---------------------------------------------------------------------------
+// Handoff: repos, sessions and the note for the next agent
+// ---------------------------------------------------------------------------
+
+/** Register (or refresh) the git repository containing `repoPath` as part of the initiative. */
+export function addRepo(path, repoPath = process.cwd()) {
+  return update(path, (m) => {
+    const snap = captureRepo(resolve(repoPath));
+    if (!snap) throw new Error(`Not inside a git repository: ${resolve(repoPath)}`);
+    upsertRepo(m, snap);
+    return `Repo registered: ${snap.path} (${snap.branch || "no branch"} @ ${snap.head || "no commits"})`;
+  });
+}
+
+function upsertRepo(m, snap) {
+  m.repos = m.repos || [];
+  const i = m.repos.findIndex((r) => r.path === snap.path);
+  if (i === -1) m.repos.push(snap);
+  else m.repos[i] = snap;
+}
+
+/** Refresh every registered repo snapshot. Registers the cwd repo when none is known. */
+function refreshRepos(m, cwd) {
+  const notes = [];
+  for (const r of m.repos || []) {
+    const snap = captureRepo(r.path);
+    if (snap) upsertRepo(m, snap);
+    else notes.push(`repo no longer reachable: ${r.path}`);
+  }
+  if (!m.repos?.length) {
+    const snap = captureRepo(cwd);
+    if (snap) {
+      upsertRepo(m, snap);
+      notes.push(`registered repo from cwd: ${snap.path}`);
+    }
+  }
+  return notes;
+}
+
+const isOpen = (s) => !s.end;
+
+/** Begin a session. Any session left open is closed as abandoned (the previous agent stopped without ending). */
+export function startSession(path, agent) {
+  return update(path, (m) => {
+    const who = detectAgent(agent);
+    const abandoned = m.sessions.filter(isOpen);
+    for (const s of abandoned) {
+      s.end = now();
+      s.endedWith = "abandoned";
+    }
+    m.sessions.push({ start: now(), agent: who });
+    if (m.handoff && !m.handoff.pickedUpAt) {
+      m.handoff.pickedUpAt = now();
+      m.handoff.pickedUpBy = who;
+    }
+    return abandoned.length
+      ? `Session started (${who}). ${abandoned.length} earlier session(s) never ended and were closed as abandoned.`
+      : `Session started (${who})`;
+  });
+}
+
+function closeSession(m, how) {
+  const open = [...m.sessions].reverse().find(isOpen);
+  if (!open) return null;
+  open.end = now();
+  open.endedWith = how;
+  open.progressEntries = m.progress.filter((p) => p.timestamp >= open.start).length;
+  return open;
+}
+
+/** End the current session. Reminds the caller when no handoff was written during it. */
+export function endSession(path) {
+  return update(path, (m) => {
+    const session = closeSession(m, "end");
+    if (!session) return "No open session to end";
+    const handedOff = m.handoff && m.handoff.at >= session.start;
+    return handedOff
+      ? "Session ended"
+      : "Session ended without a handoff. If someone else will continue this work, run `forge handoff \"summary\"` now.";
+  });
+}
+
+/** Write the handoff note, snapshot the repos and close the session. */
+export function writeHandoff(path, input, agent, cwd = process.cwd()) {
+  return update(path, (m) => {
+    const lines = (a) => (a || []).map((x) => String(x).trim()).filter(Boolean);
+    const who = detectAgent(agent);
+    const notes = refreshRepos(m, cwd);
+    const at = now();
+    m.handoff = {
+      from: who,
+      at,
+      summary: requireText(input.summary, "Summary"),
+      ...(input.inProgress?.trim() ? { inProgress: input.inProgress.trim() } : {}),
+      nextSteps: lines(input.nextSteps),
+      triedAndFailed: lines(input.triedAndFailed),
+      verifyFirst: lines(input.verifyFirst),
+    };
+    m.progress.unshift({ timestamp: at, entry: `Handoff: ${m.handoff.summary}`, agent: who });
+    closeSession(m, "handoff");
+    const repoLine = m.repos?.length
+      ? `${m.repos.length} repo snapshot(s) saved`
+      : "no git repository registered (run `forge repo add <path>` so the next agent can find the code)";
+    return [`Handoff written by ${who}`, repoLine, ...notes].join("\n");
+  });
+}
+
+export { repoRoot };

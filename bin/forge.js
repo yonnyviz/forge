@@ -16,6 +16,7 @@ import {
 } from "../src/core.js";
 import { install } from "../src/install.js";
 import * as ops from "../src/ops.js";
+import { buildBriefing, repoStatus, warnings } from "../src/briefing.js";
 import {
   loadMetadata,
   suggestInitiativeName,
@@ -31,8 +32,17 @@ Usage:
   forge epic <initiative> <epic> | --none       Move an initiative into / out of an epic
   forge list [--tree]                           List initiatives (--tree groups by epic)
   forge use <name>                              Set the active initiative (global, any folder)
-  forge show | status                           Full state / one-line summary
+  forge show [--json] | status                  Full state / one-line summary
   forge sync | check | path <name>              Regenerate files / validate / print directory
+
+Handoff (continue each other's work):
+  forge start [name] [--agent x]                Begin a session and print the resume briefing
+  forge resume [name] [--json]                  Print the briefing without starting a session
+  forge handoff "summary" [--doing "..."] [--verify "..."] [--tried "..."] [--next "..."]
+                                                Leave a note for the next agent, snapshot the repo, end the session
+                                                (--verify/--tried/--next can be repeated)
+  forge end                                     End the session (reminds you if there was no handoff)
+  forge repo add [path]                         Register the git repo where the code lives
 
 Update (propose first, run after the user confirms):
   forge log "text"                              Add a progress entry
@@ -54,11 +64,13 @@ else the one set by \`forge use\`. Initiatives live in $FORGE_INITIATIVES_DIR
 /** Split argv into positionals and flags (--in, --why, --alt, --category, --apply, --uninstall). */
 function parseArgs(args) {
   const pos = [];
-  const flags = { alt: [] };
+  const flags = { alt: [], next: [], tried: [], verify: [] };
+  const repeatable = new Set(["alt", "next", "tried", "verify"]);
+  const booleans = new Set(["--apply", "--uninstall", "--force", "--none", "--tree", "--json"]);
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if (a === "--alt") flags.alt.push(args[++i]);
-    else if (a === "--apply" || a === "--uninstall" || a === "--force" || a === "--none" || a === "--tree") flags[a.slice(2)] = true;
+    if (a.startsWith("--") && repeatable.has(a.slice(2))) flags[a.slice(2)].push(args[++i]);
+    else if (booleans.has(a)) flags[a.slice(2)] = true;
     else if (a.startsWith("--")) flags[a.slice(2)] = args[++i];
     else pos.push(a);
   }
@@ -123,6 +135,44 @@ function main(argv) {
       }
       return;
     }
+    case "start":
+    case "resume": {
+      const { pos, flags } = parseArgs(args);
+      const path = resolveInitiative({ explicit: flags.in || pos[0] });
+      if (cmd === "start") console.error(ops.startSession(path, flags.agent));
+      const m = loadMetadata(metadataPath(path));
+      const ctx = relatedContext(path, m);
+      const repos = repoStatus(m);
+      if (flags.json) {
+        console.log(JSON.stringify({ initiative: m, warnings: warnings(m, repos, true), epic: ctx.parent, repos }, null, 2));
+      } else {
+        console.log(buildBriefing(m, { ...ctx, repos }));
+      }
+      return;
+    }
+    case "end": {
+      const { pos, flags } = parseArgs(args);
+      console.log(ops.endSession(resolveInitiative({ explicit: flags.in || pos[0] })));
+      return;
+    }
+    case "handoff": {
+      const { pos, flags } = parseArgs(args);
+      const path = target(flags);
+      console.log(
+        ops.writeHandoff(
+          path,
+          { summary: pos.join(" "), inProgress: flags.doing, nextSteps: flags.next, triedAndFailed: flags.tried, verifyFirst: flags.verify },
+          flags.agent
+        )
+      );
+      return;
+    }
+    case "repo": {
+      const { pos, flags } = parseArgs(args);
+      if (pos[0] !== "add") throw new Error("Usage: forge repo add [path]");
+      console.log(ops.addRepo(target(flags), pos[1] || process.cwd()));
+      return;
+    }
     case "epic": {
       const { pos, flags } = parseArgs(args);
       if (!pos[0] || (!pos[1] && !flags.none)) throw new Error("Usage: forge epic <initiative> <epic>  |  forge epic <initiative> --none");
@@ -140,7 +190,7 @@ function main(argv) {
       const { flags } = parseArgs(args);
       const path = target(flags);
       const m = loadMetadata(metadataPath(path));
-      console.log(ops.formatShow(m, relatedContext(path, m)));
+      console.log(flags.json ? JSON.stringify(m, null, 2) : ops.formatShow(m, relatedContext(path, m)));
       return;
     }
     case "status": {
@@ -193,10 +243,10 @@ function main(argv) {
       const path = target(flags);
       let msg;
       if (cmd === "complete") msg = ops.completeInitiative(path, pos.join(" "), { force: !!flags.force });
-      else if (cmd === "log") msg = ops.logProgress(path, pos.join(" "));
+      else if (cmd === "log") msg = ops.logProgress(path, pos.join(" "), flags.agent);
       else if (cmd === "next") msg = ops.setNext(path, pos.join(" "));
       else if (cmd === "stage") msg = ops.setStage(path, pos[0]);
-      else if (cmd === "decide") msg = ops.addDecision(path, pos.join(" "), flags.why, flags.alt);
+      else if (cmd === "decide") msg = ops.addDecision(path, pos.join(" "), flags.why, flags.alt, flags.agent);
       else if (cmd === "remember") msg = ops.remember(path, pos.join(" "), flags.category);
       else if (cmd === "block") msg = ops.addBlocker(path, pos.join(" "));
       else if (cmd === "unblock") msg = ops.resolveBlocker(path, pos.join(" "), flags.why);
