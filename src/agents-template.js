@@ -6,7 +6,52 @@
 /**
  * Generate AGENTS.md content from metadata
  */
-export function generateAgentsMd(metadata) {
+function hierarchySection(metadata, { parent, siblings = [], children = [] } = {}) {
+  const row = (m) => `| \`${m.name}\` | ${m.stage} | ${m.nextAction} |`;
+  const table = (items) =>
+    `| Initiative | Stage | Next action |\n|---|---|---|\n${items.map(row).join("\n")}`;
+
+  if (metadata.type === "epic") {
+    const done = children.filter((c) => c.stage === "done").length;
+    return `## 🧭 Epic
+
+This is an **epic**: it groups smaller initiatives. Work on a child initiative from its own directory (\`forge show --in <name>\`); use this epic for the big picture.
+
+**Children:** ${done}/${children.length} done
+
+${children.length ? table(children) : "_No child initiatives yet. Create one with_ \`forge new \"...\" --parent " + metadata.name + "\`"}
+
+---
+
+`;
+  }
+
+  if (metadata.parent) {
+    if (!parent) {
+      return `## 🧭 Parent epic
+
+Belongs to epic \`${metadata.parent}\` (not found or not an epic; run \`forge show --in ${metadata.parent}\`).
+
+---
+
+`;
+    }
+    const keyDecisions = (parent.decisions || []).slice(0, 5);
+    return `## 🧭 Part of epic: ${parent.displayName} (\`${parent.name}\`)
+
+**Epic outcome:** ${parent.outcome}  
+**Epic stage:** ${parent.stage}${parent.constraints?.length ? `\n\n**Epic constraints:**\n${parent.constraints.map((c) => `- ${c}`).join("\n")}` : ""}${keyDecisions.length ? `\n\n**Epic decisions (respect these):**\n${keyDecisions.map((d) => `- ${d.decision} — ${d.rationale}`).join("\n")}` : ""}${siblings.length ? `\n\n**Sibling initiatives:**\n\n${table(siblings)}` : ""}
+
+Full epic context: \`forge show --in ${parent.name}\`
+
+---
+
+`;
+  }
+  return "";
+}
+
+export function generateAgentsMd(metadata, context = {}) {
   const activeBlockers = metadata.blockers?.filter((b) => b.active).length || 0;
   const openQuestions = metadata.questions?.filter((q) => q.open).length || 0;
   const completedAC = metadata.acceptanceCriteria?.filter((d) => d.completed).length || 0;
@@ -14,12 +59,12 @@ export function generateAgentsMd(metadata) {
 
   return `# Forge Initiative Workspace
 
-**Initiative:** ${metadata.displayName}  
+**${metadata.type === "epic" ? "Epic" : "Initiative"}:** ${metadata.displayName}  
 **Stage:** ${metadata.stage} · **Next:** ${metadata.nextAction}
 
 ---
 
-## 📂 Workspace Structure
+${hierarchySection(metadata, context)}## 📂 Workspace Structure
 
 \`\`\`
 initiative/

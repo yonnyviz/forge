@@ -9,6 +9,7 @@ import {
   initiativesDir,
   listInitiatives,
   metadataPath,
+  relatedContext,
   resolveInitiative,
   setActive,
   syncInitiative,
@@ -25,7 +26,10 @@ const HELP = `forge - initiative workspaces for any coding agent
 
 Usage:
   forge new "description" [--name kebab-name]   Create an initiative
-  forge list                                    List initiatives
+  forge new "description" --epic                Create an epic (groups initiatives)
+  forge new "description" --parent <epic>       Create an initiative inside an epic
+  forge epic <initiative> <epic> | --none       Move an initiative into / out of an epic
+  forge list [--tree]                           List initiatives (--tree groups by epic)
   forge use <name>                              Set the active initiative (global, any folder)
   forge show | status                           Full state / one-line summary
   forge sync | check | path <name>              Regenerate files / validate / print directory
@@ -37,7 +41,7 @@ Update (propose first, run after the user confirms):
   forge stage <stage>                           planning|building|blocked|review|paused|done
   forge ac add "text" | forge ac done <n|text>
   forge block "text" | forge unblock <n|text> --why "..."
-  forge complete "summary" [--force]            Mark done (needs all AC items complete unless --force)
+  forge complete "summary" [--force]            Mark done (needs all AC items, and for epics all children, done unless --force)
   forge remember "text" [--category preference|fact|tip|context]
 
 Setup:
@@ -54,7 +58,7 @@ function parseArgs(args) {
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === "--alt") flags.alt.push(args[++i]);
-    else if (a === "--apply" || a === "--uninstall" || a === "--force") flags[a.slice(2)] = true;
+    else if (a === "--apply" || a === "--uninstall" || a === "--force" || a === "--none" || a === "--tree") flags[a.slice(2)] = true;
     else if (a.startsWith("--")) flags[a.slice(2)] = args[++i];
     else pos.push(a);
   }
@@ -67,12 +71,16 @@ function target(flags) {
 
 function parseNew(args) {
   let name;
+  let parent;
+  let epic = false;
   const words = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--name") name = args[++i];
+    else if (args[i] === "--parent") parent = args[++i];
+    else if (args[i] === "--epic") epic = true;
     else words.push(args[i]);
   }
-  return { name, description: words.join(" ").trim() };
+  return { name, parent, epic, description: words.join(" ").trim() };
 }
 
 function main(argv) {
@@ -80,23 +88,45 @@ function main(argv) {
 
   switch (cmd) {
     case "new": {
-      const { name, description } = parseNew(args);
-      if (!description) throw new Error('Usage: forge new "description" [--name kebab-name]');
+      const { name, description, parent, epic } = parseNew(args);
+      if (!description) throw new Error('Usage: forge new "description" [--epic | --parent <epic>] [--name kebab-name]');
+      if (epic && parent) throw new Error("An epic cannot have a parent");
       const finalName = name ? toKebabCase(name) : suggestInitiativeName(description);
       if (!finalName) throw new Error("Could not derive a name; pass --name");
-      const { path } = createInitiative(finalName, description);
-      console.log(`Created ${finalName}\n${path}\nOpen your agent (claude, codex, pi...) in that directory.`);
+      const { path, warnings } = createInitiative(finalName, description, undefined, {
+        type: epic ? "epic" : "initiative",
+        parent,
+      });
+      console.log(`Created ${epic ? "epic " : ""}${finalName}${parent ? ` in epic ${parent}` : ""}\n${path}\nOpen your agent (claude, codex, pi...) in that directory.`);
+      for (const w of warnings) console.error(`Warning: ${w}`);
       return;
     }
     case "list": {
-      const items = listInitiatives();
+      const { flags } = parseArgs(args);
+      const items = listInitiatives().map((i) => i.metadata);
       if (items.length === 0) {
         console.log(`No initiatives in ${initiativesDir()}`);
         return;
       }
-      for (const { metadata: m } of items) {
-        console.log(`${m.name}\t${m.stage}\t${m.nextAction}`);
+      if (args.includes("--tree")) {
+        const line = (m, indent) => `${indent}${m.name}${m.type === "epic" ? " [epic]" : ""}\t${m.stage}\t${m.nextAction}`;
+        const names = new Set(items.map((m) => m.name));
+        for (const m of items.filter((m) => !m.parent || !names.has(m.parent))) {
+          console.log(line(m, ""));
+          for (const c of items.filter((c) => c.parent === m.name)) console.log(line(c, "  └ "));
+        }
+        return;
       }
+      for (const m of items) {
+        const tag = m.type === "epic" ? "epic" : m.parent ? `in ${m.parent}` : "";
+        console.log(`${m.name}\t${m.stage}\t${m.nextAction}${tag ? `\t${tag}` : ""}`);
+      }
+      return;
+    }
+    case "epic": {
+      const { pos, flags } = parseArgs(args);
+      if (!pos[0] || (!pos[1] && !flags.none)) throw new Error("Usage: forge epic <initiative> <epic>  |  forge epic <initiative> --none");
+      console.log(ops.setParent(resolveInitiative({ explicit: pos[0] }), flags.none ? null : pos[1]));
       return;
     }
     case "use": {
@@ -108,7 +138,9 @@ function main(argv) {
     }
     case "show": {
       const { flags } = parseArgs(args);
-      console.log(ops.formatShow(loadMetadata(metadataPath(target(flags)))));
+      const path = target(flags);
+      const m = loadMetadata(metadataPath(path));
+      console.log(ops.formatShow(m, relatedContext(path, m)));
       return;
     }
     case "status": {

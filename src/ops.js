@@ -4,7 +4,8 @@
  */
 
 import { loadMetadata, saveMetadata } from "./metadata-store.js";
-import { metadataPath, writeHarnessFiles } from "./core.js";
+import { dirname } from "node:path";
+import { assertEpic, isEpic, metadataPath, relatedContext, writeHarnessFiles } from "./core.js";
 
 const STAGES = ["planning", "building", "blocked", "review", "paused", "done"];
 
@@ -127,6 +128,14 @@ export function completeInitiative(path, summary, { force = false } = {}) {
         `${pending.length} Acceptance Criteria item(s) pending: ${pending.map((d) => d.criterion).join("; ")}. Complete them or pass --force.`
       );
     }
+    if (isEpic(m) && !force) {
+      const open = relatedContext(path, m).children.filter((c) => c.stage !== "done");
+      if (open.length) {
+        throw new Error(
+          `${open.length} child initiative(s) not done: ${open.map((c) => c.name).join(", ")}. Finish them or pass --force.`
+        );
+      }
+    }
     m.stage = "done";
     m.completion = {
       completedAt: now(),
@@ -135,6 +144,22 @@ export function completeInitiative(path, summary, { force = false } = {}) {
       artifacts: m.outputs.map((o) => o.path),
     };
     return `Initiative completed: ${m.displayName}`;
+  });
+}
+
+/** Attach an initiative to an epic, or detach it with parent = null. */
+export function setParent(path, parent) {
+  return update(path, (m) => {
+    if (isEpic(m)) throw new Error("An epic cannot belong to another epic");
+    if (parent) {
+      const epic = assertEpic(dirname(path), parent);
+      m.parent = parent;
+      return epic.stage === "done"
+        ? `Moved into epic '${parent}'. Warning: that epic is already done.`
+        : `Moved into epic '${parent}'`;
+    }
+    delete m.parent;
+    return "Detached from its epic";
   });
 }
 
@@ -147,10 +172,14 @@ export function remember(path, text, category) {
   });
 }
 
-export function formatShow(m) {
+export function formatShow(m, { parent, children = [] } = {}) {
   const list = (items, fmt) => (items.length ? items.map(fmt).join("\n") : "  (none)");
   return [
-    `# ${m.displayName}  [${m.stage}]`,
+    `# ${m.displayName}  [${m.stage}]${isEpic(m) ? "  (epic)" : ""}`,
+    parent ? `Part of epic: ${parent.displayName} (${parent.name}) — ${parent.outcome}` : m.parent ? `Part of epic: ${m.parent} (not found)` : "",
+    isEpic(m)
+      ? `\nChildren (${children.filter((c) => c.stage === "done").length}/${children.length} done):\n${list(children, (c) => `  - ${c.name} [${c.stage}] ${c.nextAction}`)}`
+      : "",
     `Outcome: ${m.outcome}`,
     `Next: ${m.nextAction}`,
     m.constraints.length ? `Constraints:\n${m.constraints.map((c) => `  - ${c}`).join("\n")}` : "",

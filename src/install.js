@@ -25,10 +25,12 @@ description: "Use when the user mentions a Forge initiative or wants to continue
 
 ## Load an initiative
 \`\`\`
-forge list                    # initiatives, newest first
+forge list [--tree]           # initiatives, newest first (--tree groups them under epics)
 forge use <name>              # make it the active initiative (global)
 forge show                    # outcome, next action, AC, blockers, decisions, progress
 \`\`\`
+An **epic** groups smaller initiatives (\`forge new "..." --epic\`; children: \`forge new "..." --parent <epic>\`; move: \`forge epic <initiative> <epic>\`). A child's \`forge show\` and AGENTS.md include its epic's outcome, constraints, decisions and sibling initiatives: respect them. \`forge show --in <epic>\` shows the board of children.
+
 Target a specific one without switching: add \`--in <name>\` to any command.
 
 ## Checkpoint (propose first, run after the user confirms)

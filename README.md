@@ -52,6 +52,20 @@ Every initiative contains the files each harness reads:
 | `.claude/skills/forge/SKILL.md` | Claude Code skill (checkpoint protocol) |
 | `.agents/skills/forge/SKILL.md` | Codex skill |
 
+### Epics and initiatives
+
+An **epic** groups smaller initiatives (one level: epic → initiatives). Folders stay flat; the link is the child's `parent` field, and an epic's children are derived, never stored.
+
+```bash
+forge new "Launch website" --epic                 # create an epic
+forge new "Landing page" --parent launch-website  # create a child
+forge epic <initiative> <epic> | --none           # move / detach
+forge list --tree                                 # epics with their children
+forge show --in launch-website                    # board of children
+```
+
+A child's `AGENTS.md` includes its epic's outcome, constraints, recent decisions and sibling initiatives, so an agent working on one piece keeps the big picture. The epic's `AGENTS.md` shows the children's stages and updates whenever one changes. `forge complete` on an epic requires all children done (or `--force`).
+
 ### Global access (any folder, any session)
 
 ```bash
@@ -169,6 +183,7 @@ FORGE_INITIATIVES_DIR="$HOME/initiatives" pi     # inline
 
 | Field | Values / Type |
 |---|---|
+| `type`, `parent` | `epic` or `initiative` (default); `parent` = the epic's name (initiatives only) |
 | `stage` | `planning` \| `building` \| `blocked` \| `review` \| `paused` \| `done` |
 | `nextAction` | Immediate next step |
 | `acceptanceCriteria[]` | Completion criteria with `completed` flag |

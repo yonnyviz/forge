@@ -8,16 +8,19 @@ import { join, dirname } from "node:path";
 /**
  * Create a new metadata object with default values
  */
-export function createMetadata(name, displayName, outcome) {
+export function createMetadata(name, displayName, outcome, { type = "initiative", parent } = {}) {
   if (!isValidKebabCase(name)) {
     throw new Error(`Invalid initiative name: '${name}'. Must be kebab-case.`);
   }
+  if (type === "epic" && parent) throw new Error("An epic cannot belong to another epic");
 
   const now = new Date().toISOString();
 
   return {
     name,
     displayName,
+    type,
+    ...(parent ? { parent } : {}),
     outcome: outcome || displayName,
     constraints: [],
     stage: "planning",
@@ -155,6 +158,21 @@ export function validateMetadata(metadata) {
       field: "stage",
       message: `Must be one of: ${validStages.join(", ")}`,
     });
+  }
+
+  // Hierarchy
+  if (metadata.type !== undefined && !["epic", "initiative"].includes(metadata.type)) {
+    errors.push({ field: "type", message: "Must be 'epic' or 'initiative'" });
+  }
+  if (metadata.parent !== undefined) {
+    if (!isValidKebabCase(String(metadata.parent))) {
+      errors.push({ field: "parent", message: "Must be a kebab-case initiative name" });
+    } else if (metadata.parent === metadata.name) {
+      errors.push({ field: "parent", message: "An initiative cannot be its own parent" });
+    }
+    if (metadata.type === "epic") {
+      errors.push({ field: "parent", message: "An epic cannot have a parent" });
+    }
   }
 
   // Required arrays

@@ -2,6 +2,8 @@
  * Forge Initiative Metadata Types (Schema v2 - Simplified)
  */
 
+export type InitiativeType = "epic" | "initiative";
+
 export type Stage = "planning" | "building" | "blocked" | "review" | "paused" | "done";
 
 export interface AcceptanceCriterion {
@@ -69,7 +71,12 @@ export interface Metadata {
   // Identity
   name: string;
   displayName: string;
-  
+
+  // Hierarchy: an epic groups initiatives; an initiative may belong to one epic.
+  // Children are derived (initiatives whose `parent` is this epic), never stored.
+  type?: InitiativeType; // default "initiative"
+  parent?: string; // name of the epic (initiatives only)
+
   // Intent
   outcome: string;
   scope?: string;

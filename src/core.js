@@ -63,9 +63,36 @@ export function findInitiativeRoot(start = process.cwd()) {
   }
 }
 
+export const isEpic = (m) => m.type === "epic";
+
+/** Epic context for an initiative: its parent epic, siblings and (for epics) children. */
+export function relatedContext(initPath, metadata) {
+  const all = listInitiatives(dirname(initPath)).map((i) => i.metadata);
+  const children = isEpic(metadata) ? all.filter((m) => m.parent === metadata.name) : [];
+  const parent = metadata.parent ? all.find((m) => m.name === metadata.parent && isEpic(m)) || null : null;
+  const siblings = parent ? all.filter((m) => m.parent === parent.name && m.name !== metadata.name) : [];
+  return { parent, siblings, children };
+}
+
 /** Write/refresh every harness integration file from the metadata. */
-export function writeHarnessFiles(initPath, metadata) {
-  writeFileSync(join(initPath, "AGENTS.md"), generateAgentsMd(metadata), "utf8");
+export function writeHarnessFiles(initPath, metadata, { cascade = true } = {}) {
+  writeFileSync(
+    join(initPath, "AGENTS.md"),
+    generateAgentsMd(metadata, relatedContext(initPath, metadata)),
+    "utf8"
+  );
+
+  // Keep the parent epic's board in sync when a child changes.
+  if (cascade && metadata.parent) {
+    const parentPath = join(dirname(initPath), metadata.parent);
+    if (existsSync(metadataPath(parentPath))) {
+      try {
+        writeHarnessFiles(parentPath, loadMetadata(metadataPath(parentPath)), { cascade: false });
+      } catch {
+        // an invalid parent must not block writing the child
+      }
+    }
+  }
 
   // Never overwrite a CLAUDE.md the user customised.
   const claudeMd = join(initPath, "CLAUDE.md");
@@ -82,20 +109,31 @@ export function writeHarnessFiles(initPath, metadata) {
 }
 
 /** Create a new initiative on disk. Returns { path, metadata }. */
-export function createInitiative(name, description, baseDir = initiativesDir()) {
+export function createInitiative(name, description, baseDir = initiativesDir(), { type = "initiative", parent } = {}) {
   if (!isValidKebabCase(name)) {
     throw new Error(`Invalid initiative name: '${name}'. Must be kebab-case.`);
   }
+  const epic = parent ? assertEpic(baseDir, parent) : null;
+  const warnings = epic?.stage === "done" ? [`Epic '${parent}' is already done`] : [];
   const initPath = join(baseDir, name);
   if (existsSync(initPath)) {
     throw new Error(`Initiative '${name}' already exists`);
   }
 
-  const metadata = createMetadata(name, description, description);
+  const metadata = createMetadata(name, description, description, { type, parent });
   mkdirSync(join(initPath, "outputs"), { recursive: true });
   saveMetadata(metadataPath(initPath), metadata);
   writeHarnessFiles(initPath, metadata);
-  return { path: initPath, metadata };
+  return { path: initPath, metadata, warnings };
+}
+
+/** Throw unless `name` is an existing epic in baseDir. Returns its metadata. */
+export function assertEpic(baseDir, name) {
+  const file = metadataPath(join(baseDir, name));
+  if (!existsSync(file)) throw new Error(`Epic '${name}' not found`);
+  const epic = loadMetadata(file);
+  if (!isEpic(epic)) throw new Error(`'${name}' is not an epic (create it with --epic)`);
+  return epic;
 }
 
 /** Regenerate harness files for an existing initiative. */
