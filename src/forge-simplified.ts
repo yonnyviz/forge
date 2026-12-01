@@ -78,7 +78,7 @@ async function mainMenu(ctx: ExtensionCommandContext, pi: ExtensionAPI) {
 
   const options = [
     "➕ Create new initiative",
-    ...initiatives.map((init) => `📂 ${init.type === "epic" ? "🧭 " : ""}${init.displayName} · ${init.stage} · ${init.name}${init.parent ? ` (in ${init.parent})` : ""}`),
+    ...initiatives.map((init) => `📂 ${init.displayName} · ${init.stage} · ${init.name}`),
   ];
 
   const choice = await ctx.ui.select("🔨 Forge Initiatives", options);

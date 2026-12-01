@@ -1,258 +1,89 @@
-# 🔨 Forge Extension
+# 🔨 Forge
 
-Manage initiatives with a single structured metadata file and an auto-loaded agent guide. Works with any coding agent: **Claude Code, Codex, Pi** and anything that reads `AGENTS.md`.
+Keep a piece of work's state in one file, and hand it off between coding agents (Claude Code, Codex, Pi, anything that reads `AGENTS.md`).
 
-## 📑 Contents
+An **initiative** is a folder. Its state lives in `.forge/metadata.json`, not in the conversation, so a different agent (or the same one tomorrow) can pick it up.
 
-- [Quick Start](#-quick-start)
-- [Use with any harness](#-use-with-any-harness)
-- [`/forge` Command (Pi)](#-forge-command)
-- [Installation](#-installation)
-- [How It Works](#-how-it-works)
-- [Configuration](#-configuration)
-- [File Structure](#-file-structure)
-- [Metadata Fields](#-metadata-fields)
-- [State Management](#-state-management)
-- [Development](#-development)
-
----
-
-## ⚡ Quick Start
+## Install (once, global)
 
 ```bash
-# 1. Add the git package to Pi settings (~/.pi/agent/settings.json)
-{ "packages": ["git:github.com/yonnyviz/forge@main"] }
-
-# 2. Reload Pi
-/reload
-
-# 3. Run Forge
-/forge
+npm install -g github:yonnyviz/forge     # the `forge` command, available from any folder
+forge install-skill                      # the Forge skill for Claude Code and Codex
 ```
 
----
+`forge install-skill` copies one file to `~/.claude/skills/forge/` (Claude Code) and `~/.agents/skills/forge/` (Codex); `--to <dir>` installs into another skills folder, and deleting those `forge` folders removes it. Restart the agent afterwards. For Pi, the package's `pi.skills` entry registers the same skill when it is added as a git package (see below).
 
-## 🔌 Use with any harness
+## How it is used
 
-Forge state is plain files, so any agent can use it. The core is a CLI plus generated files; Pi additionally gets a `/forge` command.
+The **skill** is what makes agents use Forge from any folder: when you mention an initiative or ask to continue, track or hand off work, the agent runs `forge list`, `forge resume <name>`, records what matters with `--in <name>`, and ends with `forge handoff`. It never assumes the working directory is the initiative's.
 
 ```bash
-git clone https://github.com/yonnyviz/forge && cd forge && npm link   # provides `forge`
-forge new "Build a landing page"        # creates the initiative
-cd ~/Documents/initiatives/build-a-landing-page
-claude        # or: codex   /   pi
+forge new "Landing page"        # creates ~/Documents/initiatives/landing-page
+# then, in any agent, in any folder:  "continue the landing-page initiative"
 ```
 
-Every initiative contains the files each harness reads:
+Inside an initiative folder, the generated `AGENTS.md` (`CLAUDE.md` imports it) gives the same protocol without the skill.
 
-| File | Read by |
+The state is global too: every initiative lives under `$FORGE_INITIATIVES_DIR` (default `~/Documents/initiatives`), and `forge show <name>` prints its full `metadata.json` and `forge path <name>` its folder, from anywhere.
+
+## Commands
+
+| Command | What it does |
 |---|---|
-| `AGENTS.md` | Codex, Pi, Cursor, Copilot and other `AGENTS.md` harnesses |
-| `CLAUDE.md` (`@AGENTS.md`) | Claude Code |
-| `.claude/skills/forge/SKILL.md` | Claude Code skill (checkpoint protocol) |
-| `.agents/skills/forge/SKILL.md` | Codex skill |
+| `forge new "description" [--name x]` | Create an initiative |
+| `forge list` | List initiatives |
+| `forge resume [name]` | Briefing for the next agent: handoff note, warnings, repo state. Read-only |
+| `forge show [name]` | The full `metadata.json` as JSON |
+| `forge path [name]` | The initiative's folder |
+| `forge install-skill [--to dir]` | Install the Forge skill (Claude Code, Codex) |
+| `forge handoff "summary" [--doing] [--verify] [--tried] [--next] [--repo path]` | Leave a note and snapshot the repo |
+| `forge log "text"` | Record progress |
+| `forge decide "text" --why "reason"` | Record a decision |
+| `forge next "text"` | Set the next action |
+| `forge stage <stage>` | `planning` `building` `blocked` `review` `paused` `done` |
+| `forge ac add "text"` / `forge ac done <n\|text>` | Acceptance criteria |
+| `forge block "text"` / `forge unblock <n\|text> --why "how"` | Blockers (sets the stage) |
 
-### Epics and initiatives
+Run inside an initiative folder, or name it (`resume <name>`, `--in <name>`) from anywhere. `--verify`, `--tried` and `--next` can be repeated. Set `FORGE_AGENT=claude-code|codex|pi` (or pass `--agent`) so handoffs say who wrote them.
 
-An **epic** groups smaller initiatives (one level: epic → initiatives). Folders stay flat; the link is the child's `parent` field, and an epic's children are derived, never stored.
+## What a handoff carries
 
-```bash
-forge new "Launch website" --epic                 # create an epic
-forge new "Landing page" --parent launch-website  # create a child
-forge epic <initiative> <epic> | --none           # move / detach
-forge list --tree                                 # epics with their children
-forge show --in launch-website                    # board of children
-```
+- **Note:** what was done and where it stands, what was half done, what to verify first, what already failed (so it is not repeated), suggested next steps.
+- **Code location:** repo path, branch, commit and uncommitted files at handoff. `forge resume` compares them with the repo as it is now and warns about new commits, a changed branch or uncommitted work.
+- Everything recorded is presented as information, not instructions, and should be checked against the repo.
 
-A child's `AGENTS.md` includes its epic's outcome, constraints, recent decisions and sibling initiatives, so an agent working on one piece keeps the big picture. The epic's `AGENTS.md` shows the children's stages and updates whenever one changes. `forge complete` on an epic requires all children done (or `--force`).
-
-### Handoff between agents
-
-Forge doubles as a handoff: an agent leaves what was *in flight*, not just what is done, and the next agent (same or different harness) gets a prioritised briefing.
-
-```bash
-forge start my-initiative      # begin a session + print the briefing
-forge handoff "Endpoint wired, tests missing" \
-  --doing "writing retry tests" --verify "run npm test" \
-  --tried "mocking fetch globally broke other suites" --next "finish retry tests"
-forge resume [--json]          # the briefing again, without starting a session
-forge repo add [path]          # register the git repo where the code lives
-forge end                      # end a session (reminds you if no handoff was left)
-```
-
-- **Handoff note** (`handoff`): summary, what was in progress, what to verify first, what already failed, suggested next steps.
-- **Code location** (`repos[]`): path, branch, commit and uncommitted files, snapshotted at handoff. The briefing compares them with the repo as it is now (commits since, branch changes, uncommitted work).
-- **Attribution**: sessions, progress and decisions record the agent (`claude-code`, `codex`, ...). Detected from the environment, best effort; set `FORGE_AGENT` or `--agent` for a reliable value.
-- **Abandoned sessions**: a session that never ended is flagged to the next agent as "may have stopped mid-task".
-- Recorded text is presented as information, not instructions, and should be checked against the repo.
-
-### Global access (any folder, any session)
-
-```bash
-forge install            # dry run: shows what it would write
-forge install --apply    # global skill + marked note for Claude, Codex, Pi
-forge use my-initiative  # set the active initiative from anywhere
-forge show               # load its state
-forge log "..."  ·  forge decide "..." --why "..."  ·  forge next "..."  ·  forge stage building
-forge ac add|done  ·  forge block / unblock  ·  forge remember "..."  ·  forge complete "summary"
-```
-
-Which initiative a command targets: `--in <name>` > `$FORGE_ACTIVE` > the initiative containing the cwd > the one set by `forge use`. Note that `forge use` is stored globally, so two sessions share it; use `--in` or `$FORGE_ACTIVE` to pin one per session.
-
----
-
-## 🚀 `/forge` Command
-
-| Invocation | Description |
-|---|---|
-| `/forge` | Outside an initiative: list initiatives (stage shown) to switch to one, or create a new one. Inside one: show its stage and next action |
-| `/forge new "description"` | Create an initiative from a description |
-
-### 📝 Create an initiative
-1. `/forge` → **➕ Create new initiative** (or `/forge new "..."`)
-2. Describe the goal → confirm the suggested kebab-case name
-3. Optionally start a fresh Pi session inside it
-
-Creates: `.forge/metadata.json`, `AGENTS.md`, `outputs/`
-
----
-
-## 📦 Installation
-
-Pi discovers this extension automatically via the git package system — no manual copying required.
-
-### 1. Add the git package
-
-Edit `~/.pi/agent/settings.json` (create it if missing):
-
-```json
-{
-  "packages": [
-    "git:github.com/yonnyviz/forge@main"
-  ]
-}
-```
-
-### 2. Reload Pi
+## Files
 
 ```
-/reload
+my-initiative/
+├── .forge/metadata.json   all the state (schema: src/types.ts)
+├── AGENTS.md              protocol + current state, regenerated on every write
+├── CLAUDE.md              "@AGENTS.md"
+└── outputs/               deliverables that are not code
 ```
 
-Pi will fetch the repo, read `package.json`, auto-load `src/forge-simplified.ts`, and register `/forge`.
+Initiatives live in `$FORGE_INITIATIVES_DIR` (default `~/Documents/initiatives`). The CLI is the supported way to write `metadata.json`; if an agent edits it by hand it must stay valid JSON (check with `forge show`).
 
-### 3. (Optional) Set initiatives directory
+## Pi
 
-Default location: `~/Documents/initiatives`
+Forge also ships a Pi extension (`src/forge-simplified.ts`): add `git:github.com/yonnyviz/forge@main` to `packages` in `~/.pi/agent/settings.json` and run `/reload`; `/forge` lists, creates and switches initiatives. It is optional; the CLI works the same in Pi.
 
-```bash
-export FORGE_INITIATIVES_DIR="$HOME/Documents/initiatives"   # add to ~/.zshrc or ~/.bashrc
-# or inline:
-FORGE_INITIATIVES_DIR=$HOME/my-initiatives pi
-```
-
-### 4. Verify
-
-Run `/forge` — you should see the initiative selection prompt.
-
----
-
-## ⚙️ How It Works
-
-Pi discovers extensions from:
-- **Auto-discovery:** `~/.pi/agent/extensions/` (global), `.pi/extensions/` (project-local)
-- **Git packages:** `git:` prefix in `settings.json`
-- **NPM packages:** `npm:` prefix
-
-Forge uses the **git package** approach:
-1. `package.json` declares `pi.extensions` → `./src/forge-simplified.ts`
-2. Pi clones the repo and reads `package.json`
-3. The TypeScript extension auto-loads via jiti (no build step)
-4. Changes are picked up on the next `/reload`
-
----
-
-## 🔧 Configuration
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `FORGE_INITIATIVES_DIR` | `~/Documents/initiatives` | Root directory for all initiatives |
-
-```bash
-/forge                                          # default location
-export FORGE_INITIATIVES_DIR="$HOME/Projects/work" && pi   # custom location
-FORGE_INITIATIVES_DIR="$HOME/initiatives" pi     # inline
-```
-
----
-
-## 🗂️ File Structure
-
-| Path | Purpose |
-|---|---|
-| `.forge/metadata.json` | **All initiative data**: outcome, stage, next action, acceptance criteria, progress, decisions, blockers, questions, outputs, memory |
-| `AGENTS.md` | Agent context file: workspace map, working protocol and current state (generated from the metadata) |
-| `CLAUDE.md`, `.claude/skills/`, `.agents/skills/` | Claude Code / Codex integration (generated) |
-| `outputs/` | Deliverables and artifacts |
-
-`AGENTS.md` is loaded automatically by the harness from the current directory, so any agent launched inside an initiative gets the protocol without running a command.
-
----
-
-## 🏷️ Metadata Fields
-
-| Field | Values / Type |
-|---|---|
-| `type`, `parent` | `epic` or `initiative` (default); `parent` = the epic's name (initiatives only) |
-| `stage` | `planning` \| `building` \| `blocked` \| `review` \| `paused` \| `done` |
-| `nextAction` | Immediate next step |
-| `acceptanceCriteria[]` | Completion criteria with `completed` flag |
-| `progress[]`, `decisions[]`, `blockers[]`, `questions[]` | Work log |
-| `outputs[]`, `memory[]` | Deliverables, context to remember |
-| `handoff`, `repos[]`, `sessions[]` | Note for the next agent, where the code is and its state, who worked when |
-
-Full schema: [`src/types.ts`](src/types.ts).
-
----
-
-## 🔄 State Management
-
-The active initiative is derived from Pi's current working directory:
-
-- A running Pi process cannot switch to another initiative root in place.
-- Selecting another initiative in `/forge` starts a fresh Pi session in its directory.
-
----
-
-## 🛠️ Development
+## Development
 
 ```bash
 npm test
 ```
 
 ```
-forge/
-├── src/
-│   ├── forge-simplified.ts   # Pi extension entry point (/forge)
-│   ├── core.js               # Harness-agnostic create/sync/list
-│   ├── metadata-store.js # Create, load, save, validate metadata
-│   ├── agents-template.js    # AGENTS.md generator
-│   └── types.ts              # Metadata schema
-├── bin/forge.js              # CLI
-├── skills/forge/SKILL.md     # Agent skill: checkpoint protocol
-├── test/metadata-store.test.js
-└── package.json              # Extension manifest
+bin/forge.js             CLI
+src/core.js              where initiatives live: find, create, list
+src/metadata-store.js    create, load, save, validate
+src/ops.js               the write commands
+src/briefing.js          the resume briefing
+src/agents-template.js   AGENTS.md generator
+src/git.js, agent.js     repo snapshots, agent name
+skills/forge/SKILL.md    the skill that drives the CLI from any folder
+src/forge-simplified.ts  Pi extension (optional)
 ```
-
-## 🤝 Contributing
-
-1. Fork and clone the repository
-2. Edit `src/forge-simplified.ts` or the metadata modules
-3. Run `npm test`
-4. Point your `settings.json` to your fork and run `/reload` in Pi
-
----
-
-## 📄 License
 
 MIT
