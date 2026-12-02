@@ -1,5 +1,5 @@
 /**
- * Forge metadata: the whole state of an initiative, in .forge/metadata.json.
+ * Forge metadata: the whole state of an initiative, in <project>/initiatives/<name>.json under $FORGE_HOME (default ~/.forge). Its project is its location.
  * Keep this small. Unknown extra fields in a file are tolerated and preserved.
  */
 
@@ -51,8 +51,7 @@ export interface Handoff {
 }
 
 export interface Metadata {
-  name: string; // kebab-case, equals the folder name
-  displayName: string;
+  name: string; // kebab-case, equals the file name (<name>.json)
   outcome: string; // what success looks like
   stage: Stage;
   nextAction: string;

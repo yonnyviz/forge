@@ -15,7 +15,7 @@ test("skill has valid frontmatter and never relies on the working directory", ()
   assert.ok(front, "frontmatter with name and description");
   assert.ok(front[1].length > 40);
   assert.match(skill, /--in <name>/);
-  assert.match(skill, /Never assume your current folder/);
+  assert.match(skill, /Never assume anything about your current folder/);
 });
 
 test("every `forge <command>` the skill mentions exists in the CLI", () => {
