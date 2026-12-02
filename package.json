@@ -1,7 +1,7 @@
 {
-  "name": "forge-ts-extension",
+  "name": "forge",
   "version": "0.2.0",
-  "description": "Initiative and work session management extension for Pi",
+  "description": "Initiative state and agent handoff, kept in one global store",
   "type": "module",
   "bin": {
     "forge": "./bin/forge.js"
@@ -10,9 +10,6 @@
     "test": "node --test test/*.test.js"
   },
   "pi": {
-    "extensions": [
-      "./src/forge-simplified.ts"
-    ],
     "skills": [
       "./skills/forge"
     ]

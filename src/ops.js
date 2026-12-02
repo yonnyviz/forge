@@ -1,23 +1,20 @@
 /**
  * Operations behind the CLI write commands. Each one loads the metadata,
- * changes one thing, validates and saves it, and refreshes AGENTS.md.
+ * changes one thing, validates and saves it.
  */
 
 import { resolve } from "node:path";
 import { detectAgent } from "./agent.js";
-import { metadataPath, writeHarnessFiles } from "./core.js";
 import { captureRepo } from "./git.js";
-import { loadMetadata, saveMetadata } from "./metadata-store.js";
+import { STAGES, loadMetadata, saveMetadata } from "./metadata-store.js";
 
-const STAGES = ["planning", "building", "blocked", "review", "paused", "done"];
 const now = () => new Date().toISOString();
 
-function update(initPath, mutate) {
-  const file = metadataPath(initPath);
+/** `file` is the initiative's JSON file. */
+function update(file, mutate) {
   const metadata = loadMetadata(file);
   const message = mutate(metadata);
   saveMetadata(file, metadata);
-  writeHarnessFiles(initPath, metadata);
   return message;
 }
 
@@ -42,15 +39,15 @@ function pick(items, key, ref, what) {
   return matches[0];
 }
 
-export function logProgress(path, text) {
-  return update(path, (m) => {
+export function logProgress(file, text) {
+  return update(file, (m) => {
     m.progress.unshift({ timestamp: now(), entry: requireText(text, "Entry") });
     return "Progress logged";
   });
 }
 
-export function addDecision(path, decision, rationale) {
-  return update(path, (m) => {
+export function addDecision(file, decision, rationale) {
+  return update(file, (m) => {
     m.decisions.unshift({
       timestamp: now(),
       decision: requireText(decision, "Decision"),
@@ -60,15 +57,15 @@ export function addDecision(path, decision, rationale) {
   });
 }
 
-export function setNext(path, text) {
-  return update(path, (m) => {
+export function setNext(file, text) {
+  return update(file, (m) => {
     m.nextAction = requireText(text, "Next action");
     return "Next action updated";
   });
 }
 
-export function setStage(path, stage) {
-  return update(path, (m) => {
+export function setStage(file, stage) {
+  return update(file, (m) => {
     if (!STAGES.includes(stage)) throw new Error(`Stage must be one of: ${STAGES.join(", ")}`);
     m.stage = stage;
     if (stage === "done") m.nextAction = "None (completed)";
@@ -76,15 +73,15 @@ export function setStage(path, stage) {
   });
 }
 
-export function addAC(path, criterion) {
-  return update(path, (m) => {
+export function addAC(file, criterion) {
+  return update(file, (m) => {
     m.acceptanceCriteria.push({ criterion: requireText(criterion, "Criterion"), completed: false });
     return "Acceptance criterion added";
   });
 }
 
-export function completeAC(path, ref) {
-  return update(path, (m) => {
+export function completeAC(file, ref) {
+  return update(file, (m) => {
     const item = pick(m.acceptanceCriteria, "criterion", requireText(ref, "Criterion"), "criterion");
     item.completed = true;
     item.completedAt = now();
@@ -95,16 +92,16 @@ export function completeAC(path, ref) {
   });
 }
 
-export function addBlocker(path, text) {
-  return update(path, (m) => {
+export function addBlocker(file, text) {
+  return update(file, (m) => {
     m.blockers.push({ added: now(), blocker: requireText(text, "Blocker"), active: true });
     m.stage = "blocked";
     return "Blocker added; stage: blocked";
   });
 }
 
-export function resolveBlocker(path, ref, resolution) {
-  return update(path, (m) => {
+export function resolveBlocker(file, ref, resolution) {
+  return update(file, (m) => {
     const item = pick(m.blockers.filter((b) => b.active), "blocker", requireText(ref, "Blocker"), "active blocker");
     item.active = false;
     item.resolved = now();
@@ -129,13 +126,13 @@ function upsertRepo(m, snap) {
  * Leave a note for the next agent and snapshot where the code is.
  * Repos snapshotted: the ones already registered, `repoPath` if given, or the cwd's repo when none is known.
  */
-export function writeHandoff(path, input, { cwd = process.cwd(), repoPath } = {}) {
-  return update(path, (m) => {
+export function writeHandoff(file, input, { cwd = process.cwd(), repoPath } = {}) {
+  return update(file, (m) => {
     const lines = (a) => (a || []).map((x) => String(x).trim()).filter(Boolean);
     const notes = [];
 
     for (const r of m.repos || []) {
-      const snap = captureRepo(r.path);
+      const snap = captureRepo(r.file);
       if (snap) upsertRepo(m, snap);
       else notes.push(`repo no longer reachable: ${r.path}`);
     }

@@ -15,7 +15,7 @@ function ago(iso) {
 }
 
 /** Compare each saved repo snapshot with the repo as it is now. */
-export function repoStatus(m, capture = captureRepo) {
+function repoStatus(m, capture = captureRepo) {
   return (m.repos || []).map((saved) => {
     const now = capture(saved.path);
     if (!now) return { saved, now: null, note: "not reachable from this machine" };
@@ -30,7 +30,7 @@ export function repoStatus(m, capture = captureRepo) {
 }
 
 /** What the next agent should know before trusting the recorded state. */
-export function warnings(m, repos) {
+function warnings(m, repos) {
   const out = [];
   for (const r of repos) {
     if (r.note) out.push(`Repo ${r.saved.path}: ${r.note}`);
@@ -43,14 +43,15 @@ export function warnings(m, repos) {
   return out;
 }
 
-export function buildBriefing(m, repos = repoStatus(m)) {
+export function buildBriefing(m, project, repos = repoStatus(m)) {
   const L = [];
   const section = (title, items) => {
     L.push(`\n## ${title}`);
     L.push(...(items.length ? items : ["  (none)"]));
   };
 
-  L.push(`# Resume: ${m.displayName}  [${m.stage}]`);
+  L.push(`# Resume: ${m.name}  [${m.stage}]`);
+  if (project) L.push(`Project: ${project}`);
   L.push(`Outcome: ${m.outcome}`);
   L.push(`Next action: ${m.nextAction}`);
 
@@ -78,7 +79,7 @@ export function buildBriefing(m, repos = repoStatus(m)) {
   section("Active blockers", m.blockers.filter((b) => b.active).map((b, i) => `  ${i + 1}. ${b.blocker}`));
   section("Decisions in force", m.decisions.slice(0, CAP).map((d) => `  - ${d.decision} — ${d.rationale}`));
   section("Recent progress", m.progress.slice(0, CAP).map((p) => `  - ${p.timestamp.slice(0, 16).replace("T", " ")} ${p.entry}`));
-  if (m.progress.length > CAP || m.decisions.length > CAP) L.push("  …older entries are in .forge/metadata.json");
+  if (m.progress.length > CAP || m.decisions.length > CAP) L.push("  …older entries: `forge show <name>`");
 
   if (m.repos?.length) {
     L.push("\n## Code");

@@ -1,22 +1,21 @@
 /**
- * Metadata store: create, load, save and validate .forge/metadata.json.
+ * Metadata store: create, load, save and validate an initiative's JSON file.
  */
 
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-const STAGES = ["planning", "building", "blocked", "review", "paused", "done"];
+export const STAGES = ["planning", "building", "blocked", "review", "paused", "done"];
 const ARRAYS = ["acceptanceCriteria", "progress", "decisions", "blockers"];
 
-export function createMetadata(name, displayName, outcome) {
+export function createMetadata(name, outcome) {
   if (!isValidKebabCase(name)) {
     throw new Error(`Invalid initiative name: '${name}'. Must be kebab-case.`);
   }
   const now = new Date().toISOString();
   return {
     name,
-    displayName,
-    outcome: outcome || displayName,
+    outcome,
     stage: "planning",
     nextAction: "Define the outcome and acceptance criteria",
     created: now,
@@ -37,12 +36,6 @@ export function loadMetadata(path) {
   } catch (error) {
     if (error instanceof SyntaxError) throw new Error(`Corrupted metadata file (invalid JSON): ${path}`);
     throw error;
-  }
-
-  // Files written when this field was called definitionOfDone
-  if ("definitionOfDone" in data && !("acceptanceCriteria" in data)) {
-    data.acceptanceCriteria = data.definitionOfDone;
-    delete data.definitionOfDone;
   }
 
   const errors = validateMetadata(data);
@@ -87,7 +80,7 @@ export function validateMetadata(m) {
     if (!value || !isValidISO8601(value)) bad(field, "Must be a valid ISO 8601 timestamp");
   };
 
-  for (const f of ["name", "displayName", "outcome", "stage", "nextAction", "created", "updated"]) {
+  for (const f of ["name", "outcome", "stage", "nextAction", "created", "updated"]) {
     needString(f, m[f]);
   }
   if (m.name && !isValidKebabCase(m.name)) bad("name", "Must be kebab-case (lowercase, hyphens only)");
@@ -159,8 +152,4 @@ export function toKebabCase(str) {
 function isValidISO8601(timestamp) {
   const date = new Date(timestamp);
   return !isNaN(date.getTime()) && date.toISOString() === timestamp;
-}
-
-export function suggestInitiativeName(description, goal) {
-  return toKebabCase(goal ? `${description} ${goal}` : description);
 }

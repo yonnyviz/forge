@@ -21,13 +21,13 @@ function setup() {
   git("add", "-A");
   git("commit", "-q", "-m", "first");
 
-  const env = { ...process.env, FORGE_INITIATIVES_DIR: join(root, "inits") };
+  const env = { ...process.env, FORGE_HOME: join(root, "forge") };
   delete env.CLAUDECODE;
   const as = (agent, cwd = repo) => (...args) =>
     execFileSync("node", [CLI, ...args], { env: { ...env, FORGE_AGENT: agent }, cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const claude = as("claude-code");
   const codex = as("codex", root); // another agent, in another folder
-  const file = join(root, "inits", "feat", ".forge", "metadata.json");
+  const file = join(root, "forge", "general", "initiatives", "feat.json");
   const meta = () => JSON.parse(readFileSync(file, "utf8"));
   claude("new", "A feature", "--name", "feat");
   return { root, repo, git, claude, codex, meta, file };
@@ -54,7 +54,7 @@ test("handoff stores the note, attribution and a repo snapshot", () => {
     assert.equal(m.progress[0].entry, "Handoff: Endpoint wired, tests missing");
     assert.equal(m.repos[0].branch, "main");
     assert.ok(m.repos[0].dirty.some((l) => l.includes("wip.txt")));
-    assert.match(readFileSync(join(root, "inits", "feat", "AGENTS.md"), "utf8"), /Latest handoff \(from claude-code/);
+    assert.match(claude("resume", "feat"), /Handoff from claude-code/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -113,8 +113,7 @@ test("without a saved repo the briefing says the code location is unknown", () =
   }
 });
 
-test("agent detection: explicit > FORGE_AGENT > harness env > unknown", () => {
-  assert.equal(detectAgent("pi"), "pi");
+test("agent detection: FORGE_AGENT > harness env > unknown", () => {
   const saved = { ...process.env };
   try {
     delete process.env.CLAUDECODE;

@@ -11,7 +11,7 @@ function git(cwd, ...args) {
 }
 
 /** Repository root containing `path`, or null when it is not in a git repo. */
-export function repoRoot(path) {
+function repoRoot(path) {
   try {
     if (!existsSync(path)) return null;
     return git(resolve(path), "rev-parse", "--show-toplevel");
